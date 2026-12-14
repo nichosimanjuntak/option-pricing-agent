@@ -2,6 +2,8 @@
 
 HKUST IEDA4000H (Finance with AI Agents), final project by Nicholas Bungaran Martua.
 
+**Version for prelim review:** tag [`v0.1-prelim`](https://github.com/nichosimanjuntak/option-pricing-agent/tree/v0.1-prelim), commit `9fa16e86208ff8b1e267415a4c59070f388408da` (14 Dec 2026).
+
 `option_pricing` is a WorkSwarm (JiuwenSwarm) **Team Skill**. A Leader and six teammates do the following:
 
 - fetch free option chains from Yahoo Finance;
