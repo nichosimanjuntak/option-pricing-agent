@@ -1,0 +1,13 @@
+# External dependencies of the option_pricing team. The scripts, briefs and product specs are inside this
+# package (scripts/, references/), so no other skill is needed.
+skills: []
+tools:
+  - name: readFile
+    required: true
+    purpose: Read the briefs, the run folder's summaries, reports and logs, and the gate records.
+  - name: writeFile
+    required: true
+    purpose: Leader writes gate1_decision.md and gate2_decision.md; nothing else is written by hand.
+  - name: bash
+    required: true
+    purpose: Run the stage's Python script from this folder (python 3, pandas, numpy; yfinance for step 0).

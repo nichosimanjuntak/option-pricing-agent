@@ -1,0 +1,65 @@
+{
+  "script": "reconcile.py",
+  "version": "1.1.0",
+  "agent": "E",
+  "run_at_utc": "2026-12-11T08:54:28.078032+00:00",
+  "run_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261211T084423Z/output/1_intake",
+  "pricing_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261211T084423Z/output/2_pricing",
+  "check_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261211T084423Z/output/3_check",
+  "out_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261211T084423Z/output/4_reconcile",
+  "config": {
+    "model_tol_hs": 2.0,
+    "fwd_gap_pct": 0.1,
+    "iv_gap_volpts": 0.5,
+    "top_n": 20
+  },
+  "inputs": {
+    "approved_rows.csv": "runs/SPY_SPX_20261211T084423Z/output/1_intake/approved_rows.csv",
+    "validated_inputs.csv": "runs/SPY_SPX_20261211T084423Z/output/1_intake/validated_inputs.csv",
+    "CRR_prices.csv": "runs/SPY_SPX_20261211T084423Z/output/2_pricing/CRR_prices.csv",
+    "BS_prices.csv": "runs/SPY_SPX_20261211T084423Z/output/2_pricing/BS_prices.csv",
+    "checks_D.csv": "runs/SPY_SPX_20261211T084423Z/output/3_check/checks_D.csv",
+    "CRR_report.json": "runs/SPY_SPX_20261211T084423Z/output/2_pricing/CRR_report.json",
+    "BS_report.json": "runs/SPY_SPX_20261211T084423Z/output/2_pricing/BS_report.json",
+    "checks_D_log.json": "runs/SPY_SPX_20261211T084423Z/output/3_check/checks_D_log.json"
+  },
+  "inputs_sha256": {
+    "approved_rows.csv": "96a0f1c29b625530a2ba0b018c1a2f651a71ea7a40e339eaa7dcd3a14e1abd3e",
+    "validated_inputs.csv": "04a835ebee3d6be425e6270c7632365f5e39a0b04ee60618370035b8a5f64ce4",
+    "CRR_prices.csv": "9f6b98e4df6ec1f42b8d6a705ad8cd58c9e2643eb937e33840cfeddbfd32d727",
+    "BS_prices.csv": "af7d18fb0af4dc88cce665db9087b08ecc1d50c1e5119182f1e8a6fcbe0f65dd",
+    "checks_D.csv": "246cf88eb33e47aa0e3a1f582ba7595f0e7344922ef2be58e83e2bc75a1aeb6f",
+    "CRR_report.json": "b85462368eee336ce1d909268a1df6e355c86f1189123b1b7be2faf9f005f6d3",
+    "BS_report.json": "842fa59e0c26bb56f1ec99fcf04800d7053b403ec2a8a932fc77bab67008e391",
+    "checks_D_log.json": "ccd3d6a326f0140cbfad5a100fc645ac66fcc6beb496946af5696fbdb2327deb"
+  },
+  "rows_in": {
+    "approved": 4208,
+    "held_back": 8487
+  },
+  "rows_out": 12695,
+  "category_counts": {
+    "HELD_BACK": 8487,
+    "INPUT_FORWARD_MISMATCH": 4061,
+    "QUOTE_ARBITRAGE": 147
+  },
+  "category_by_ticker": {
+    "SPY": {
+      "HELD_BACK": 3553,
+      "INPUT_FORWARD_MISMATCH": 83,
+      "QUOTE_ARBITRAGE": 6
+    },
+    "^SPX": {
+      "HELD_BACK": 4934,
+      "INPUT_FORWARD_MISMATCH": 3978,
+      "QUOTE_ARBITRAGE": 141
+    }
+  },
+  "integrity": [],
+  "integrity_ok": true,
+  "notes": [
+    "validation_log.json still records Gate 1 as 'pending'; B and C ran with --gate1-approved. Record the human Gate 1 approval in the log for the audit trail."
+  ],
+  "boundaries": "classify only: no inputs, quotes or B/C/D values changed; no rows dropped",
+  "gate2": "pending human acceptance"
+}

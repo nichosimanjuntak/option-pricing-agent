@@ -1,0 +1,497 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- packages ----------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{indentfirst}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{url}
+\DeclareUrlCommand\file{\urlstyle{tt}}
+\def\UrlBreaks{\do\_\do\.\do/}
+\newcommand{\idx}[1]{\textasciicircum{}#1}
+
+\title{Option Pricing Through Quote Validation with AI Agent\\[4pt]
+\large IEDA4000H -- Final Project Report}
+\author{Nicholas Bungaran Martua}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\section{Problem and User}
+% =====================================================================
+This project builds a reusable agent workflow, a WorkSwarm Team Skill called
+\file{option_pricing}, that prices listed options from free online data sources and
+checks whether each bid and ask quote in that data can be trusted. The intended user is someone
+who studies or prices options from free public data: a student, a junior analyst or a retail
+researcher. The workflow is the contribution and the main topic of this project; the tickers used
+in this report (SPY and \idx{SPX}) are only examples of how the workflow is used.
+
+The workflow applies the pricing methods covered in IEDA4000H to the same quotes and compares
+their results. These methods are the Cox--Ross--Rubinstein (CRR) binomial tree, the
+Black--Scholes--Merton formula and model-free no-arbitrage rules. Through each pricing method, each
+quote is converted into an implied volatility. A quote is trusted only if it is consistent with the
+volatilities of its neighbouring strikes and, separately, with the no-arbitrage rules.
+
+\paragraph{Why an agent workflow.} 
+One ticker over a span of a few weeks contains thousands of contracts. Free online datasets are
+also imperfect: quotes may be stale or one-sided, the spot price may be taken at a different moment
+from the option quotes, and the option quotes carry no timestamp. Checking each contract by hand is
+slow and prone to error. An AI agent team can fill this gap by taking over the repetitive
+coordination and running the calculations through Python scripts across tickers and expiries.
+
+\paragraph{Why not simply ask a chatbot.}
+A chatbot can be useful, but it can also produce numbers with no visible calculation behind them.
+In this workflow every agent runs its own Python script and reports the resulting numbers to the
+next step. The agents coordinate with each other, but every calculation is done by a script.
+
+\paragraph{Deliverable.}
+The user gives one or more tickers and an expiry window. The workflow returns one decision table
+with a row for every contract (category, finding, next action, evidence and limitation). Two human
+approval gates sit in the middle of the workflow so that every assumption and limitation is shown to
+the user beforehand. The output states which quotes are reliable and it never gives trading
+advice on what to buy or sell.
+
+% =====================================================================
+\section{Data and Inputs}
+% =====================================================================
+
+All data comes from free online sources, mostly Yahoo Finance through the \file{yfinance} library.
+The user supplies only the tickers and the expiry windows. Based on this input, \file{fetch_data.py} fetches the data and records it, together with its
+retrieval time, in a \file{retrieval_log.json} file for every ticker and expiry. Table~\ref{tab:inputs} lists the inputs.
+
+\begin{table}[H]
+\centering\small
+\caption{Inputs, their source and whether they are market data or assumptions.}
+\label{tab:inputs}
+\begin{tabularx}{\linewidth}{@{}P{3.0cm}P{3.0cm}P{2.7cm}P{2.0cm}L@{}}
+\toprule
+Input & Source & Script & Type & Known issue \\
+\midrule
+Option chains (bid, ask, strike, expiry) & Yahoo Finance via yfinance & \file{fetch_data.py} & Market data & May be delayed; no quote timestamp \\
+Spot price & Yahoo live quote, read before and after each chain & \file{fetch_data.py} & Market data & Not taken at the same moment as the option quotes \\
+Risk-free rate & 13-week T-bill \idx{IRX} & \file{fetch_data.py} & Assumption (one flat rate) & Same rate for every expiry \\
+Dividend yield & Trailing 12-month dividends; ETF proxy for an index & \file{fetch_data.py} & Assumption & Backward-looking, not a forecast \\
+Exercise style, settlement, multiplier & Option-root table & \file{contract_specs.py} & Convention & Unknown products are held back \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\noindent The rate and dividend are converted to continuous compounding,
+\begin{equation}
+r = \ln\!\left(1 + \frac{\text{IRX}}{100}\right), \qquad
+q = \ln\!\left(1 + \frac{D_{12\text{m}}}{S}\right),
+\end{equation}
+where $D_{12\text{m}}$ is the sum of dividends over the last twelve months and $S$ the spot.
+
+\paragraph{Timing of the fetch.}
+Yahoo Finance's option quotes are delayed by about 15 minutes, while stock and ETF quotes are live. During
+US market hours (09:30--16:00 New York time) this creates a small and measurable mismatch. Outside
+market hours, however, the mismatch is much larger. The spot is the previous close while the option quotes
+may come from a different moment, so the spot implied by the option quotes no longer matches the
+downloaded spot. To measure this, \file{fetch_data.py} reads the spot immediately before and after
+each chain download and uses the midpoint; the move between the two readings is reported at
+Gate~1.
+
+\paragraph{Checks before pricing (Agent A).}
+After the download, the first agent runs \file{validate_inputs.py}. This agent never drops or edits data; its task is to give every contract one status
+(Table~\ref{tab:status}). The agent then proposes which rows to price under three Gate~1 rules:
+the status is \texttt{INFER\_IV} or
+\texttt{READY}; at least 2 days remain to expiry; and the contract is out-of-the-money or
+at-the-money. Rows that are not proposed are kept in the final table with their reason.
+
+\begin{table}[H]
+\centering\small
+\caption{Contract statuses assigned by Agent A (the most serious one applies).}
+\label{tab:status}
+\begin{tabularx}{\linewidth}{@{}P{2.2cm}L@{}}
+\toprule
+Status & Meaning \\
+\midrule
+\texttt{FLAG} & The data is inconsistent, for example a quote outside its no-arbitrage bounds or a symbol that disagrees with its file. \\
+\texttt{ASK} & A required fact is missing or unknown, for example a missing bid or ask, or a product whose contract rules are not known. \\
+\texttt{EXCLUDE} & There is no usable two-sided quote (zero bid or very wide spread). \\
+\texttt{INFER\_IV} & The quote is usable; the pricers infer the volatility from it. \\
+\texttt{READY} & The quote is usable and the user approved a fixed volatility. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Method: the Workflow}
+% =====================================================================
+
+\subsection{Workflow design}
+
+\noindent Figure~\ref{fig:workflow} shows the workflow. The Leader coordinates the other agents. Each agent
+calls its own script, which does all of the calculation; the agent then checks the script's exit
+code and output files and hands a short structured record (a \emph{handoff record}) to the Leader.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.6cm,
+  box/.style={draw, rounded corners=3pt, align=center, minimum width=3.2cm, minimum height=1.05cm, font=\small},
+  gate/.style={draw=blue!70!black, fill=blue!8, diamond, aspect=2, align=center, inner sep=1pt, font=\small\bfseries},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, gray!70!black}]
+\node[box] (fetch) {\textbf{Fetch data}\\\footnotesize Leader, \texttt{fetch\_data.py}};
+\node[box, right=of fetch] (intake) {\textbf{Intake (A)}\\\footnotesize \texttt{validate\_inputs.py}};
+\node[gate, right=of intake] (g1) {Gate 1\\[-1pt]\footnotesize\normalfont human};
+\node[box, below=1.3cm of intake] (bs) {\textbf{Black--Scholes (C)}\\\footnotesize \texttt{pricing\_2.py}};
+\node[box, left=of bs] (crr) {\textbf{CRR tree (B)}\\\footnotesize \texttt{pricing\_1.py}};
+\node[box, right=of bs] (d) {\textbf{No-arbitrage (D)}\\\footnotesize \texttt{checks.py}, quotes only};
+\node[box, below=1.1cm of crr, xshift=1.2cm] (e) {\textbf{Reconcile (E)}\\\footnotesize \texttt{reconcile.py}};
+\node[box, right=of e] (rev) {\textbf{Reviewer}\\\footnotesize \texttt{review.py}, separate code};
+\node[gate, right=of rev] (g2) {Gate 2\\[-1pt]\footnotesize\normalfont human};
+\draw[arr] (fetch) -- (intake);
+\draw[arr] (intake) -- (g1);
+\coordinate (bus1) at ($(bs.north)+(0,0.55)$);
+\draw[thick, gray!70!black] (g1.south) |- (bus1 -| crr.north) ;
+\draw[thick, gray!70!black] (g1.south) |- (bus1 -| d.north);
+\draw[arr] (bus1 -| crr.north) -- (crr.north);
+\draw[arr] (bus1 -| bs.north) -- (bs.north);
+\draw[arr] (bus1 -| d.north) -- (d.north);
+\coordinate (bus2) at ($(bs.south)+(0,-0.45)$);
+\draw[thick, gray!70!black] (crr.south) -- (crr.south |- bus2) -- (d.south |- bus2) -- (d.south);
+\draw[thick, gray!70!black] (bs.south) -- (bs.south |- bus2);
+\draw[arr] (e.north |- bus2) -- (e.north);
+\draw[arr] (e) -- (rev);
+\draw[arr] (rev) -- (g2);
+\node[font=\scriptsize, gray!40!black, above=0.02cm of bus1 -| bs.north, xshift=-1.4cm] {parallel and isolated: D never reads B or C};
+\end{tikzpicture}
+\caption{\protect\file{option_pricing} skill}
+\label{fig:workflow}
+\end{figure}
+
+The no-arbitrage checker (Agent D) is isolated from the two pricers (Agents B and C) and reads
+only market quotes, so that its checks cannot be influenced by their results. The Reviewer then
+rechecks the whole run from the raw files using its own, separately written code. Therefore,
+neither verification step is just another agent repeating the same script.
+
+The two human gates make sure that every assumption is shown to the user, so the agents never
+move on without the user's approval. At Gate~1 the user approves the fetched inputs and the list of rows to price. This
+approval is bound to the SHA-256 fingerprint of the file \file{approved_rows.csv}: every later step
+records the fingerprint of the file it read, so the run can prove that the rows priced are exactly
+the rows the user approved. At Gate~2 the user decides which result categories to accept and whether any revision is needed.
+
+
+At both gates and in the final reply, the Leader first explains the result in plain words and then gives the technical details. The final reply also
+contains a ``result at a glance'' table with one row per result category and ticker.
+
+\subsection{The finance behind each role}
+
+\paragraph{Agent B: CRR binomial tree.}
+The tree uses $n=200$ steps. With $\Delta t = T/n$,
+\begin{equation}
+u = e^{\sigma\sqrt{\Delta t}}, \qquad d = \frac{1}{u}, \qquad
+p = \frac{e^{(r-q)\Delta t} - d}{u - d},
+\end{equation}
+and option values are found by backward induction,
+\begin{equation}
+V_{i,j} = \max\!\Big( h(S_{i,j}),\; e^{-r\Delta t}\big[p\,V_{i+1,j+1} + (1-p)\,V_{i+1,j}\big] \Big),
+\end{equation}
+where $h$ is the exercise payoff. The $\max$ applies at every node for American options (SPY) and
+only at expiry for European index options (\idx{SPX}). The implied volatility is the $\sigma$
+that makes the tree price equal the quote's mid, found by bisection.
+
+\paragraph{Agent C: Black--Scholes--Merton.}
+A second, closed-form method on the same rows:
+\begin{align}
+C &= S e^{-qT} N(d_1) - K e^{-rT} N(d_2), \qquad P = K e^{-rT} N(-d_2) - S e^{-qT} N(-d_1),\\
+d_1 &= \frac{\ln(S/K) + (r - q + \tfrac12\sigma^2)T}{\sigma\sqrt{T}}, \qquad d_2 = d_1 - \sigma\sqrt{T}.
+\end{align}
+For SPY, which is American, the Black--Scholes value is a lower bound.
+
+\paragraph{Calibration is not validation.}
+An implied volatility solved from a quote reproduces that quote by construction, so it proves
+nothing about the quote. Both pricers therefore use an out-of-sample \emph{neighbour-strike test}:
+the volatility $\sigma_{\text{nb}}$ is interpolated (in log-strike) from the nearest lower and upper
+strikes of the same expiry and type, with the contract's own quote left out. The contract is priced
+at $\sigma_{\text{nb}}$ and the miss is measured in half-spreads,
+\begin{equation}
+e = \frac{V(\sigma_{\text{nb}}) - \text{mid}}{(\text{ask} - \text{bid})/2}.
+\end{equation}
+For B, a quote is ``off'' when $|e| > 2$. For C, a quote is ``off'' when its leave-one-out price
+falls outside the tolerance given by the implied-volatility half-widths of the contract and 
+neighbours.
+
+\paragraph{Agent D: model-free no-arbitrage checks.}
+D uses only market quotes. For strikes $K_1 < K_2 < K_3$ of the same expiry and type it checks
+\begin{align}
+&\text{bounds:} && \max\!\big(0,\, S e^{-qT} - K e^{-rT}\big) \le C \le S e^{-qT} \quad\text{(and the put equivalent)},\\
+&\text{monotonicity:} && 0 \le C(K_1) - C(K_2) \le (K_2 - K_1)\,e^{-rT},\\
+&\text{convexity:} && C(K_2) \le \lambda C(K_1) + (1-\lambda)C(K_3), \qquad \lambda = \tfrac{K_3-K_2}{K_3-K_1},\\
+&\text{put--call parity:} && C - P = S e^{-qT} - K e^{-rT} \quad\text{(an inequality for American options)}.
+\end{align}
+A violation that can be executed at the bid and ask is a FAIL; one that appears only at mid prices
+is a WARN. Rearranging parity gives the spot implied by the option quotes,
+$S^{*} = (C - P + K e^{-rT})\,e^{qT}$; a steady gap between $S^{*}$ and the downloaded spot shows that
+the spot or dividend input does not match the quotes. Before checking, D removes the single quote
+involved in the most violations in a strike chain (an outlier), so one bad quote does not fail its
+neighbours.
+
+\paragraph{Agent E: reconciliation.}
+E merges A, B, C and D into one decision table without changing any value. Each priced row gets the
+first category that applies, in the order of Table~\ref{tab:categories}; the order puts the most
+serious problem first.
+
+\begin{table}[H]
+\centering\small
+\caption{Decision categories, applied in order (first match wins).}
+\label{tab:categories}
+\begin{tabularx}{\linewidth}{@{}P{5.1cm}L@{}}
+\toprule
+Category & Meaning and action \\
+\midrule
+\texttt{QUOTE\_ARBITRAGE} & D found an executable arbitrage violation: the quote is unreliable; do not use its price, IV or Greeks. \\
+\texttt{INPUT\_FORWARD\_MISMATCH} & The quotes imply a different spot or forward than the input: IV and Greeks are biased. \\
+\texttt{MODELS\_DISAGREE\_WITH\_QUOTE} & Both pricers say the quote does not fit its neighbours. \\
+\texttt{ONE\_MODEL\_FLAG} & Only one pricer finds the quote off. \\
+\texttt{UNTESTED} & No neighbour-strike test was possible. \\
+\texttt{CONSISTENT\_D\_WARN} & Both pricers agree; D warns only at mid prices. \\
+\texttt{CONSISTENT} & Arbitrage-free and consistent with both pricers. \\
+\texttt{HELD\_BACK} & Not priced at Gate~1; kept with its reason. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Reviewer.}
+The Reviewer imports nothing from the other scripts. It checks the whole run (row counts, the hash
+chain, the Gate~1 fingerprint, the category rules, the rate and dividend conversion and the spot
+timing) and then recomputes a seeded sample of rows from the raw chain files with its own
+Black--Scholes, implied-volatility solver, CRR tree and parity code. The result is PASS, PASS with
+warnings, or FAIL. A PASS means the pipeline did what it says with its inputs; it does not prove
+the inputs themselves are right.
+
+\subsection{Roles at a glance}
+
+\begin{table}[H]
+\centering\small
+\caption{Team Roles}
+\label{tab:roles}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}P{1.9cm}P{2.7cm}P{2.3cm}P{3.5cm}L@{}}
+\toprule
+Role & Script & Reads & Writes & Must not \\
+\midrule
+Leader & \file{fetch_data.py} & User request & \file{raw/}, gate decision files & Pass a gate for the user; compute a number \\
+Intake (A) & \file{validate_inputs.py} & \file{raw/} & \file{approved_rows.csv},\newline \file{validated_inputs.csv},\newline report & Change data or Gate~1 rules on its own \\
+CRR (B) & \file{pricing_1.py} & Approved rows & \file{CRR_prices.csv}, summary & Read C's or D's files; change inputs \\
+BS (C) & \file{pricing_2.py} & Approved rows & \file{BS_prices.csv}, summary & Read B's or D's files; change inputs \\
+Checker (D) & \file{checks.py} & Approved rows and market quotes only & \file{checks_D.csv}, summary & Read any pricer output \\
+Reconciler (E) & \file{reconcile.py} & Outputs of A, B, C, D & \file{decision_table.csv}, summary & Change a value or drop a row \\
+Reviewer & \file{review.py} & Raw files and every output & \file{review_checks.csv}, summary & Edit an earlier output or soften a FAIL \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{How WorkSwarm Was Used}
+% =====================================================================
+
+This workflow runs in WorkSwarm (JiuwenSwarm) as an imported skill. It was first built as a
+single-agent skill. In its first full run (4 December), WorkSwarm's task-planning panel was empty:
+one agent ran every script in sequence, so there was no real team and no independent check. The
+workflow was therefore rebuilt as a multi-agent Team Skill, so that Agent D could be isolated from
+the pricers and each result could receive an independent review. The Team Skill passes the WorkSwarm validator
+(\file{swarmskill-creator}) with no errors or warnings.
+
+\paragraph{Problems found during development.}
+Running the workflow for real exposed several problems that a load-and-plan check would not have
+shown.
+
+\paragraph{Beyond a single six-part prompt.}
+The course tutorials use a six-part prompt (GOAL, INPUTS, METHOD, OUTPUT, BOUNDARIES, CHECKS) typed
+into one conversation. This workflow keeps the same six parts but writes them into the package, so
+they apply to every role on every run. Each script has a brief in \file{references/} organised under
+exactly these six headings, and each role file adds a fixed handoff format and a list of forbidden
+actions (Table~\ref{tab:sixpart}). The gates require
+the user's own words, the fingerprint ties approval to a file, and the Reviewer checks the result.
+
+\begin{table}[H]
+\centering\small
+\caption{Where each part of the six-part prompt lives in the package.}
+\label{tab:sixpart}
+\begin{tabularx}{\linewidth}{@{}P{2.4cm}L@{}}
+\toprule
+Part & Where it is defined and how it is enforced \\
+\midrule
+GOAL & \file{SKILL.md} description and each role's Identity; GOAL section of each brief \\
+INPUTS & The user gives only tickers and an expiry window; each brief lists the files a role may read \\
+METHOD & The scripts and the METHOD section of each brief \\
+OUTPUT & Output files per role and a fixed handoff record (YAML) returned to the Leader \\
+BOUNDARIES & Forbidden actions in each role file, \file{bind.md}, the two human gates \\
+CHECKS & Success criteria per role, script self-tests, the Gate~1 fingerprint, the Reviewer \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+% =====================================================================
+
+% TODO: add the market-hours run here as the main example (5.1) and keep this as the contrast case (5.2).
+
+\subsection{Example run outside US market hours}
+
+Run \file{SPY_SPX_20261211T084423Z} fetched SPY and \idx{SPX} options expiring between
+14 December 2026 and 15 January 2027. It was fetched at 08:44 UTC (03:44 in New York), when the US
+market was closed, so the spot was the previous close: the Reviewer measured it as about 704
+minutes (11.7 hours) older than the option chains for SPY and 685 minutes for \idx{SPX}.
+
+\paragraph{Gate 1.}
+The fetch returned 12,695 contracts. Agent A proposed 4,208 for pricing (SPY 89, \idx{SPX} 4,119)
+and held back 8,487, each with its reason (Table~\ref{tab:offhours-held}). I approved the proposal;
+the approval is recorded with the fingerprint of \file{approved_rows.csv}.
+
+\begin{table}[H]
+\centering\small
+\caption{Why rows were held back at Gate~1 (each row counted once). Source: \protect\file{validation_report.md}.}
+\label{tab:offhours-held}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Reason & Rows \\
+\midrule
+No usable two-sided quote (\texttt{EXCLUDE}: zero bid, wide spread) & 3,934 \\
+In the money (default Gate~1 rule) & 3,250 \\
+Missing fact (\texttt{ASK}: missing quote, unknown root) & 744 \\
+Inconsistent data (\texttt{FLAG}: mostly below lower bound) & 559 \\
+\midrule
+Total held back & 8,487 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Result.}
+Table~\ref{tab:offhours-result} shows the final decision table by category and ticker. No priced
+row was classified as consistent.
+
+\begin{table}[H]
+\centering\small
+\caption{Result at a glance, run \protect\file{SPY_SPX_20261211T084423Z}. Source: \protect\file{reconcile_log.json}.}
+\label{tab:offhours-result}
+\begin{tabularx}{\linewidth}{@{}P{3.3cm}LrrrP{2.6cm}@{}}
+\toprule
+Category & Meaning & SPY & \idx{SPX} & Total & Usable? \\
+\midrule
+Consistent & Passed every check & 0 & 0 & 0 & -- \\
+Spot mismatch & Quotes imply a different spot; IV and Greeks biased & 83 & 3,978 & 4,061 & Price yes; IV and Greeks biased \\
+Rule-breaking quotes & Executable arbitrage violation & 6 & 141 & 147 & No \\
+Held back & Not priced at Gate~1 & 3,553 & 4,934 & 8,487 & No, kept with reason \\
+\midrule
+Total & & 3,642 & 9,053 & 12,695 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Reading the table.}
+Two thirds of the contracts (8,487 of 12,695) were never priced; they were held back at Gate~1
+with their reasons. Of the 4,208 priced rows, none is consistent; 4,061 (97\%) fall in the
+spot-mismatch category and 147 (3\%) break a no-arbitrage rule at their own bid and ask. The
+priced rows are almost all \idx{SPX}: only 89 SPY contracts were priced, because most SPY rows had
+no bid while the market was closed (Table~\ref{tab:offhours-held}).
+
+\paragraph{Why is no quote consistent?}
+Agent D's put--call parity check gives the spot implied by the option quotes, $S^{*}$. For every
+chain it could test, $S^{*}$ was $+1.83\%$ above the downloaded spot for SPY and
+$-0.79\%$ below it for \idx{SPX}. Because the quotes and the spot do not describe the same moment, the reconciler places
+every priced row that is not an arbitrage failure in the spot-mismatch category, and none is
+called consistent. This is an expected outcome, as the workflow does not call a quote consistent
+when the quotes and the spot disagree.
+
+The other results agree with this reading. Agent D passed 1,901 priced rows, warned on 2,160 and
+failed 147. The two pricers agree closely with each
+other (median implied-volatility gap below 0.04 volatility points for every ticker and option
+type), but because B and C use the
+same spot, their agreement cannot detect a wrong spot and only the parity check exposes it. The
+Reviewer's verdict was PASS with warnings (85 PASS, 3 WARN, 0 FAIL);
+two warnings for the stale spot and one for a parity difference on a single contract.
+
+% TODO (Section 6): an earlier closed-market run 47 minutes before (SPY_SPX_20261211T075715Z) found
+% 12 rule-breaking quotes instead of 147; check the cause before using it.
+
+% =====================================================================
+\section{Limitations}
+% =====================================================================
+
+The workflow states what it checked and what it could not check. Table~\ref{tab:limits} lists the
+main limitations, how each one affects the results, and how it could be addressed.
+
+\begin{table}[H]
+\centering\small
+\caption{Main limitations, their effect and a possible fix.}
+\label{tab:limits}
+\begin{tabularx}{\linewidth}{@{}P{4.2cm}LL@{}}
+\toprule
+Limitation & Effect on the results & Possible fix \\
+\midrule
+Yahoo option quotes are delayed by about 15 minutes and carry no timestamp & The spot and the option quotes describe different moments and shows up as spot-mismatch rows & Take the spot from 15 minutes before the fetch as a declared rule, or use a paid real-time feed \\
+One snapshot per run & A stale quote cannot be told apart from a real mispricing & Fetch two snapshots a few minutes apart \\
+Running time (outside US market hours) & Spot is the previous close; most quotes become unusable or mismatched & Run during US market hours; Gate~1 shows the spot age \\
+One flat rate (\idx{IRX}) and a trailing dividend yield; the SPY dividend is used for \idx{SPX} & Small bias in forwards, implied volatilities and Greeks & A rate curve; a dividend implied from put--call parity \\
+Only products in \file{contract_specs.py} are priced (SPX, SPXW, NDX, NDXP, RUT, RUTW, XSP, and plain equity or ETF roots) & Other products, such as \idx{VIX} or SPXO, are held back & Add their contract rules \\
+The Reviewer recomputes a seeded sample of rows, plus every count and hash & A rare error in a row outside the sample could pass & Larger sample \\
+The plain-language text is written by the agents & It can simplify wrongly; one final reply mislabelled a warning and called 157 rows ``a few'' & Numbers in the output files are authoritative; the gate messages point to them \\
+WorkSwarm platform limits & A large run can fill the Leader's context; run folders can move or be replaced & Smaller runs; resume from the run folder; copy runs out before re-import \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The workflow assesses whether quotes are reliable and internally consistent. It does not estimate
+the fair value of an option, and its output is not trading advice.
+
+% =====================================================================
+\section{Reusable Contribution}
+% =====================================================================
+
+The contribution is the Team Skill \file{option_pricing}, published on GitHub.
+
+\paragraph{How another user runs it.}
+The user imports the folder in WorkSwarm's Skills interface, checks it with
+\texttt{/teamskills validate <absolute path> -{}-type teamskills}, and then asks for a run in a new
+conversation, for example: ``Run option\_pricing for SPY and \idx{SPX}, expiries from 2026-12-14 to
+2027-01-15.'' Each run creates its own run folder and asks for its own gate decisions; the package
+contains no cached answers, previous approvals or personal paths.
+
+\paragraph{Generalisation.}
+The tickers and the expiry window are the only inputs. Any US equity or ETF ticker works, as do the
+index products listed in \file{contract_specs.py}. Products whose contract rules are unknown are
+held back with a reason instead of being priced under a guessed rule.
+
+\paragraph{Example output.}
+The repository also contains the complete run folder of the example in Section~\ref{sec:results}
+(\file{evidence/examples/SPY_SPX_20261211T084423Z}): the raw chains, every intermediate file, both
+gate decisions and the Reviewer's report. It is included as evidence of the expected output of a
+run outside US market hours. A new run fetches fresh data, so its counts will differ.
+
+% =====================================================================
+\section{Attribution and AI Use}
+% =====================================================================
+
+\paragraph{Course material and tools.}
+The pricing methods (CRR binomial tree, Black--Scholes--Merton, implied volatility and the
+no-arbitrage relations) follow the IEDA4000H lectures on option pricing. The workflow runs on
+WorkSwarm (JiuwenSwarm, openJiuwen) and follows the Team Skill format of its \file{swarmskill-creator}.
+Market data comes from Yahoo Finance through the open-source \file{yfinance} library and is used
+for this course project only. The skill package itself contains no market data; the repository
+includes one cached snapshot (the example run in Section~\ref{sec:results}) only as evidence of the
+workflow's output for this course. The scripts use pandas and
+numpy. The package is released under the MIT License.
+
+\end{document}
