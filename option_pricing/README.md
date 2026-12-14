@@ -11,7 +11,7 @@ equity/ETF tickers (American) and `^SPX`, `^GSPC`, `^XSP`, `^NDX`, `^RUT` (Europ
 
 **Required software/model access and tested versions:**
 JiuwenSwarm / WorkSwarm with team skills (Cluster mode) and an agent that can read and write files and run shell
-commands. Python 3.12, pandas and numpy (no scipy); exact tested versions in `requirements-lock.txt`. `yfinance` for step 0 only. Tested on SPY / ^SPX; the scripts'
+commands. Python 3.9+, pandas and numpy (no scipy); exact tested versions in `requirements-lock.txt`. `yfinance` for step 0 only. Tested on SPY / ^SPX; the scripts'
 self-tests cover ^NDX, ^RUT, ^XSP and plain tickers.
 
 **Input files/fields, units, sources, and data-access instructions:**

@@ -1,0 +1,211 @@
+check,scope,result,expected,actual,diff,tolerance,detail
+R1,run,PASS,13291,13291,,,"raw contracts 13291, decision table rows 13291, missing 0, extra 0, duplicate ids 0"
+R2,run,PASS,13291,13291,,,approved 4902 + held back 8389 = 13291 vs raw 13291; overlap 0
+R3,run,PASS,4902,4902,,,"B CRR_prices: 4902 ids vs 4902 approved; missing 0, extra 0"
+R3,run,PASS,4902,4902,,,"C BS_prices: 4902 ids vs 4902 approved; missing 0, extra 0"
+R3,run,PASS,4902,4902,,,"D checks_D: 4902 ids vs 4902 approved; missing 0, extra 0"
+R4,run,PASS,8320f99e0be35638,8320f99e0be35638,,,B recorded approved_rows.csv sha256
+R4,run,PASS,8320f99e0be35638,8320f99e0be35638,,,C recorded approved_rows.csv sha256
+R4,run,PASS,8320f99e0be35638,8320f99e0be35638,,,D recorded approved_rows.csv sha256
+R4,run,PASS,8320f99e0be35638,8320f99e0be35638,,,E recorded approved_rows.csv sha256
+R14,run,PASS,8320f99e0be35638,8320f99e0be35638,,,"approved_rows.csv the human approved at Gate 1 (gate1_decision.md) vs the file B, C and D priced"
+R5,run,PASS,"{""CONSISTENT"": 3706, ""CONSISTENT_D_WARN"": 479, ""HELD_BACK"": 8389, ""INPUT_FORWARD_MISMATCH"": 170, ""MODELS_DISAGREE_WITH_QUOTE"": 80, ""ONE_MODEL_FLAG"": 91, ""QUOTE_ARBITRAGE"": 67, ""UNTESTED"": 309}","{""CONSISTENT"": 3706, ""CONSISTENT_D_WARN"": 479, ""HELD_BACK"": 8389, ""INPUT_FORWARD_MISMATCH"": 170, ""MODELS_DISAGREE_WITH_QUOTE"": 80, ""ONE_MODEL_FLAG"": 91, ""QUOTE_ARBITRAGE"": 67, ""UNTESTED"": 309}",,,category counts: decision_table.csv vs reconcile_log.json
+R6,run,PASS,67,67,,,"D FAIL rows 67 vs QUOTE_ARBITRAGE rows 67; D FAIL not QA 0, QA not D FAIL 0"
+R7,run,PASS,4232,4232,,,"4232 priced rows re-derived with E's rules, 0 disagree; 670 rows have no chain parity estimate (E used a C/B fallback) and were not re-derived"
+R8,run,PASS,8389,8389,,,"held-back rows 8389 (intake 8389), 0 without a hold reason"
+R9,run,PASS,True,True,,,integrity line in reconcile_summary.md vs reconcile_log.json
+R9,run,PASS,13291=4902+8389,13291=4902+8389,,,summary 'Rows:' line vs decision table
+R9,run,PASS,4494,4494,,,Gate 2 acceptance count in the summary vs table
+R10,run:SPY,PASS,0.04174636727,0.04174636727,2.7755575615628914e-17,1e-12,SPY continuous rate = ln(1 + ^IRX 4.2630%/100)
+R10,run:SPY,PASS,0.01073038589,0.01073038589,5.377642775528102e-17,1e-12,SPY continuous dividend yield = ln(1 + 7.583/702.90)
+R10,run:^SPX,PASS,0.04174636727,0.04174636727,2.7755575615628914e-17,1e-12,^SPX continuous rate = ln(1 + ^IRX 4.2630%/100)
+R10,run:^SPX,PASS,0.01073038589,0.01073038589,5.377642775528102e-17,1e-12,^SPX continuous dividend yield = ln(1 + 7.583/702.90)
+R11,chain:SPY|2026-12-14|SPY,PASS,0.02357720322,0.02569853421,0.002121330991089465,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-15|SPY,PASS,0.04931879738,0.04878409535,0.0005347020270995984,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-16|SPY,PASS,0.04700629476,0.04971158099,0.002705286235493709,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-17|SPY,PASS,0.05311341066,0.05311341066,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-18|SPY,PASS,-0.1906404835,-0.1836610261,0.0069794574150794375,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-21|SPY,PASS,-0.2346205595,-0.2346205595,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-22|SPY,PASS,-0.2383261002,-0.2383261002,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-23|SPY,PASS,-0.2071779936,-0.2071779936,1.1102230246251565e-14,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-24|SPY,PASS,-0.2293498794,-0.2293498794,2.220446049250313e-14,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2026-12-31|SPY,PASS,-0.2019352169,-0.2019352169,1.1102230246251565e-14,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2027-01-08|SPY,PASS,-0.1989444073,-0.1989444073,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:SPY|2027-01-15|SPY,PASS,-0.1528410568,-0.1528410568,1.1102230246251565e-14,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPY)"
+R11,chain:^SPX|2026-12-14|SPXW,PASS,0.01068456333,0.01066276208,2.180124900608149e-05,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-15|SPXW,PASS,0.01760453428,0.01674379064,0.0008607436420504655,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-16|SPXW,PASS,0.01431470857,0.01278062447,0.0015340840977540182,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-17|SPXW,PASS,0.01594306779,0.01465071599,0.0012923518014851254,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-18|SPX,PASS,0.03703554076,0.03742635008,0.0003908093296312032,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPX)"
+R11,chain:^SPX|2026-12-18|SPXW,PASS,0.03245348198,0.03263809965,0.00018461767818944708,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-21|SPXW,PASS,0.02064865231,0.01948598815,0.0011626641586826025,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-22|SPXW,PASS,0.02501679421,0.02476375124,0.00025304296817907357,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-23|SPXW,PASS,0.02695792693,0.02646392999,0.0004939969386663634,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-24|SPXW,PASS,0.06232193166,0.06146504793,0.0008568837322142642,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-28|SPXW,PASS,0.03559676902,0.03521516067,0.00038160835067468923,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-29|SPXW,PASS,0.0393018633,0.03896054794,0.0003413153594644669,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-30|SPXW,PASS,0.04183497617,0.04179343464,4.1541538742251305e-05,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2026-12-31|SPXW,PASS,0.07093881367,0.0724215327,0.001482719030820867,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-04|SPXW,PASS,0.04281243515,0.04276261562,4.981952914651089e-05,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-05|SPXW,PASS,0.04727145745,0.04727145745,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-06|SPXW,PASS,0.04273734389,0.04264334641,9.399747882277154e-05,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-07|SPXW,PASS,0.03791683643,0.03776824884,0.000148587588100213,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-08|SPXW,PASS,0.06275842321,0.06265230484,0.00010611837177876282,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-11|SPXW,PASS,0.04294441868,0.04294441868,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-12|SPXW,PASS,0.04829195927,0.04829195927,2.220446049250313e-14,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-13|SPXW,PASS,0.04897437274,0.0482451635,0.0007292092376154358,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-14|SPXW,PASS,0.05122696859,0.05122696859,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R11,chain:^SPX|2027-01-15|SPX,PASS,0.08735698705,0.08735698705,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPX)"
+R11,chain:^SPX|2027-01-15|SPXW,PASS,0.08677709034,0.08677709034,0.0,0.05,"parity-implied spot gap % (D vs Reviewer from raw chain, root SPXW)"
+R17,chain:SPY|2026-12-14|SPY,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:SPY|2026-12-15|SPY,INFO,,,,,"feasible spot range not comparable (Reviewer group (np.float64(703.2182303670187), np.float64(703.2339377649258), np.int64(29)), D nan)"
+R17,chain:SPY|2026-12-16|SPY,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:SPY|2026-12-17|SPY,PASS,0.0193,0.0193,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-18|SPY,PASS,-0.1143,-0.1143,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-21|SPY,PASS,-0.1084,-0.1084,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-22|SPY,PASS,-0.0941,-0.0941,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-23|SPY,PASS,-0.0826,-0.0826,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-24|SPY,PASS,-0.0697,-0.0697,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2026-12-31|SPY,PASS,-0.0000,-0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2027-01-08|SPY,PASS,-0.0000,-0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:SPY|2027-01-15|SPY,PASS,-0.0000,-0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-14|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:^SPX|2026-12-15|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group (np.float64(7041.002126456388), np.float64(7041.010734120289), np.int64(62)), D nan)"
+R17,chain:^SPX|2026-12-16|SPXO,INFO,0.0,,,,"feasible spot range not comparable (Reviewer group None, D 0.0)"
+R17,chain:^SPX|2026-12-16|SPXW,PASS,0.0000,0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-17|SPXW,PASS,0.0000,0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-18|SPX,PASS,0.0085,0.0085,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-18|SPXW,PASS,0.0057,0.0057,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-21|SPXW,PASS,0.0004,0.0004,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-22|SPXW,PASS,0.0000,0.0000,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-23|SPXW,PASS,0.0023,0.0023,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-24|SPXW,PASS,0.0391,0.0391,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-28|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:^SPX|2026-12-29|SPXW,PASS,0.0106,0.0106,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-30|SPXW,PASS,0.0140,0.0140,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2026-12-31|SPXW,INFO,0.05017468913485519,,,,"feasible spot range not comparable (Reviewer group None, D 0.05017468913485519)"
+R17,chain:^SPX|2027-01-04|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:^SPX|2027-01-05|SPXW,PASS,0.0234,0.0234,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-06|SPXW,PASS,0.0144,0.0144,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-07|SPXW,INFO,0.01243116209040788,,,,"feasible spot range not comparable (Reviewer group None, D 0.01243116209040788)"
+R17,chain:^SPX|2027-01-08|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:^SPX|2027-01-11|SPXW,PASS,0.0198,0.0198,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-12|SPXW,PASS,0.0234,0.0234,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-13|SPXW,INFO,,,,,"feasible spot range not comparable (Reviewer group None, D nan)"
+R17,chain:^SPX|2027-01-14|SPXW,PASS,0.0243,0.0243,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-15|SPX,PASS,0.0534,0.0534,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R17,chain:^SPX|2027-01-15|SPXW,PASS,0.0615,0.0615,0.0,0.05,"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above 0.1%)"
+R12,run:SPY,INFO,,1.3 min,,,SPY oldest spot timestamp is 1.3 min before its chain's retrieval time (median 1.3 min over 12 chains; Yahoo quotes carry no timestamp)
+R13,run:SPY,PASS,,,,,SPY spot used = midpoint of the readings before and after each chain (12 chains)
+R13,run:SPY,INFO,,0.0000%,,,"SPY spot move while a chain downloaded: median |move| 0.0000%, max 0.0000%; 0 of 12 chains above 0.05%"
+R12,run:^SPX,WARN,,16.3 min,,,^SPX oldest spot timestamp is 16.3 min before its chain's retrieval time (median 16.3 min over 23 chains; Yahoo quotes carry no timestamp)
+R13,run:^SPX,PASS,,,,,^SPX spot used = midpoint of the readings before and after each chain (23 chains)
+R13,run:^SPX,INFO,,0.0000%,,,"^SPX spot move while a chain downloaded: median |move| 0.0000%, max 0.0000%; 0 of 23 chains above 0.05%"
+R15,run,PASS,0,0,,,17 copied columns x 4902 priced rows compared with A/B/C/D outputs: 0 differences
+R16,run,PASS,0,0,,,"required numerical results present and valid in B, C, D and the decision table: 0 problems"
+S1,row:SPXW261218P06900000,PASS,30.5/30.9/6900/7039.9300,30.5/30.9/6900/7039.9300,,,[QUOTE_ARBITRAGE] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261218P06900000,PASS,0.01139140522,0.01139140522,7.979727989493313e-17,1e-09,[QUOTE_ARBITRAGE] years to 16:00 NY fixing on 2026-12-18
+S3,row:SPXW261218P06900000,PASS,0.2805028392,0.2805028392,6.106226635438361e-16,0.0001,[QUOTE_ARBITRAGE] Black-Scholes IV of mid 30.7000
+S4,row:SPXW261218P06900000,PASS,29.99435675,29.99435675,2.2737367544323206e-13,0.0001,[QUOTE_ARBITRAGE] BS price at C's neighbour vol 0.2775
+S5,row:SPXW261218P06900000,PASS,30.03819727,30.03819727,0.0,0.0001,"[QUOTE_ARBITRAGE] CRR (European, n=200) at B's vol 0.2776"
+S6,row:SPXW261218P06900000,PASS,FAIL,FAIL,,,[QUOTE_ARBITRAGE] raw-neighbour strike checks: butterfly 6895/6900/6915 credit 0.2500 | D strike verdict: FAIL
+S7,row:SPXW261218P06900000,INFO,NA,NA,,,[QUOTE_ARBITRAGE] no two-sided raw parity partner; D parity NA
+S1,row:SPXW261217P06935000,PASS,30.3/30.7/6935/7039.9300,30.3/30.7/6935/7039.9300,,,[QUOTE_ARBITRAGE] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261217P06935000,PASS,0.008651688478,0.008651688478,8.500145032286355e-17,1e-09,[QUOTE_ARBITRAGE] years to 16:00 NY fixing on 2026-12-17
+S3,row:SPXW261217P06935000,PASS,0.2761202683,0.2761202683,3.552713678800501e-15,0.0001,[QUOTE_ARBITRAGE] Black-Scholes IV of mid 30.5000
+S4,row:SPXW261217P06935000,PASS,29.82770102,29.82770102,6.821210263296962e-13,0.0001,[QUOTE_ARBITRAGE] BS price at C's neighbour vol 0.2730
+S5,row:SPXW261217P06935000,PASS,29.8393866,29.8393866,2.842170943040401e-14,0.0001,"[QUOTE_ARBITRAGE] CRR (European, n=200) at B's vol 0.2731"
+S6,row:SPXW261217P06935000,PASS,FAIL,FAIL,,,[QUOTE_ARBITRAGE] raw-neighbour strike checks: butterfly 6930/6935/6940 credit 0.2500 | D strike verdict: FAIL
+S7,row:SPXW261217P06935000,INFO,NA,NA,,,[QUOTE_ARBITRAGE] no two-sided raw parity partner; D parity NA
+S1,row:SPY261218P00645000,PASS,0.3/0.32/645/702.8500,0.3/0.32/645/702.8500,,,[INPUT_FORWARD_MISMATCH] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY261218P00645000,PASS,0.01139147689,0.01139147689,8.153200337090993e-17,1e-09,[INPUT_FORWARD_MISMATCH] years to 16:00 NY fixing on 2026-12-18
+S3,row:SPY261218P00645000,PASS,0.4192734032,0.4192734032,7.216449660063518e-16,0.0001,[INPUT_FORWARD_MISMATCH] Black-Scholes IV of mid 0.3100
+S4,row:SPY261218P00645000,PASS,0.295383255,0.295383255,2.1316282072803006e-14,0.0001,[INPUT_FORWARD_MISMATCH] BS price at C's neighbour vol 0.4160
+S5,row:SPY261218P00645000,PASS,0.2977832556,0.2977832556,2.220446049250313e-16,0.0001,"[INPUT_FORWARD_MISMATCH] CRR (American, n=200) at B's vol 0.4167"
+S6,row:SPY261218P00645000,PASS,no FAIL,no FAIL,,,[INPUT_FORWARD_MISMATCH] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY261218P00645000,PASS,PASS,PASS,,,"[INPUT_FORWARD_MISMATCH] American bounds parity: bid/ask allow spot [701.76, 704.36], Gate-1 spot 702.85: Reviewer PASS, D PASS"
+S1,row:SPY261221P00665000,PASS,1.08/1.12/665/702.8500,1.08/1.12/665/702.8500,,,[INPUT_FORWARD_MISMATCH] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY261221P00665000,PASS,0.01961065052,0.01961065052,6.938893903907228e-18,1e-09,[INPUT_FORWARD_MISMATCH] years to 16:00 NY fixing on 2026-12-21
+S3,row:SPY261221P00665000,PASS,0.2921820002,0.2921820002,1.9346191315605665e-12,0.0001,[INPUT_FORWARD_MISMATCH] Black-Scholes IV of mid 1.1000
+S4,row:SPY261221P00665000,PASS,1.114630008,1.114630008,0.0,0.0001,[INPUT_FORWARD_MISMATCH] BS price at C's neighbour vol 0.2932
+S5,row:SPY261221P00665000,PASS,1.114707241,1.114707241,2.6645352591003757e-15,0.0001,"[INPUT_FORWARD_MISMATCH] CRR (American, n=200) at B's vol 0.2929"
+S6,row:SPY261221P00665000,PASS,no FAIL,no FAIL,,,[INPUT_FORWARD_MISMATCH] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY261221P00665000,PASS,PASS,PASS,,,"[INPUT_FORWARD_MISMATCH] American bounds parity: bid/ask allow spot [701.08, 704.36], Gate-1 spot 702.85: Reviewer PASS, D PASS"
+S1,row:SPXW261217P06975000,PASS,39.7/40.0/6975/7039.9300,39.7/40.0/6975/7039.9300,,,[MODELS_DISAGREE_WITH_QUOTE] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261217P06975000,PASS,0.008651688478,0.008651688478,8.500145032286355e-17,1e-09,[MODELS_DISAGREE_WITH_QUOTE] years to 16:00 NY fixing on 2026-12-17
+S3,row:SPXW261217P06975000,PASS,0.2619600711,0.2619600711,3.5582647939236267e-13,0.0001,[MODELS_DISAGREE_WITH_QUOTE] Black-Scholes IV of mid 39.8500
+S4,row:SPXW261217P06975000,PASS,40.29424708,40.29424708,4.547473508864641e-13,0.0001,[MODELS_DISAGREE_WITH_QUOTE] BS price at C's neighbour vol 0.2638
+S5,row:SPXW261217P06975000,PASS,40.32467482,40.32467482,0.0,0.0001,"[MODELS_DISAGREE_WITH_QUOTE] CRR (European, n=200) at B's vol 0.2637"
+S6,row:SPXW261217P06975000,WARN,no FAIL,FAIL,,,[MODELS_DISAGREE_WITH_QUOTE] raw-neighbour strike checks: butterfly 6975/6980/6985 credit 0.7000 | D strike verdict: no strike FAIL (D isolates outlier quotes first; look at this row)
+S7,row:SPXW261217P06975000,PASS,PASS,PASS,,,"[MODELS_DISAGREE_WITH_QUOTE] European parity: bid/ask allow spot [7040.23, 7040.93], Gate-1 spot 7039.93: Reviewer PASS, D PASS"
+S1,row:SPXW261222P06980000,PASS,64.6/65.4/6980/7039.9300,64.6/65.4/6980/7039.9300,,,[MODELS_DISAGREE_WITH_QUOTE] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261222P06980000,PASS,0.02235029548,0.02235029548,7.632783294297951e-17,1e-09,[MODELS_DISAGREE_WITH_QUOTE] years to 16:00 NY fixing on 2026-12-22
+S3,row:SPXW261222P06980000,PASS,0.2246001199,0.2246001199,1.2212453270876722e-15,0.0001,[MODELS_DISAGREE_WITH_QUOTE] Black-Scholes IV of mid 65.0000
+S4,row:SPXW261222P06980000,PASS,66.0313127,66.0313127,4.547473508864641e-13,0.0001,[MODELS_DISAGREE_WITH_QUOTE] BS price at C's neighbour vol 0.2272
+S5,row:SPXW261222P06980000,PASS,66.05031054,66.05031054,0.0,0.0001,"[MODELS_DISAGREE_WITH_QUOTE] CRR (European, n=200) at B's vol 0.2271"
+S6,row:SPXW261222P06980000,WARN,no FAIL,FAIL,,,[MODELS_DISAGREE_WITH_QUOTE] raw-neighbour strike checks: butterfly 6970/6975/6980 credit 0.4500; butterfly 6980/6985/6990 credit 0.4000 | D strike verdict: no strike FAIL (D isolates outlier quotes first; look at this row)
+S7,row:SPXW261222P06980000,INFO,NA,NA,,,[MODELS_DISAGREE_WITH_QUOTE] no two-sided raw parity partner; D parity NA
+S1,row:SPY261224C00726000,PASS,1.19/1.21/726/702.8500,1.19/1.21/726/702.8500,,,[ONE_MODEL_FLAG] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY261224C00726000,PASS,0.0278298185,0.0278298185,1.734723475976807e-17,1e-09,[ONE_MODEL_FLAG] years to 16:00 NY fixing on 2026-12-24
+S3,row:SPY261224C00726000,PASS,0.1637717593,0.1637717593,7.494005416219807e-16,0.0001,[ONE_MODEL_FLAG] Black-Scholes IV of mid 1.2000
+S4,row:SPY261224C00726000,PASS,1.172281111,1.172281111,4.263256414560601e-14,0.0001,[ONE_MODEL_FLAG] BS price at C's neighbour vol 0.1626
+S5,row:SPY261224C00726000,PASS,1.179660806,1.179660806,0.0,0.0001,"[ONE_MODEL_FLAG] CRR (American, n=200) at B's vol 0.1628"
+S6,row:SPY261224C00726000,PASS,no FAIL,no FAIL,,,[ONE_MODEL_FLAG] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY261224C00726000,PASS,PASS,PASS,,,"[ONE_MODEL_FLAG] American bounds parity: bid/ask allow spot [698.96, 703.71], Gate-1 spot 702.85: Reviewer PASS, D PASS"
+S1,row:SPY270115P00700000,PASS,15.0/15.18/700/702.8500,15.0/15.18/700/702.8500,,,[ONE_MODEL_FLAG] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY270115P00700000,PASS,0.08810377623,0.08810377623,5.551115123125783e-17,1e-09,[ONE_MODEL_FLAG] years to 16:00 NY fixing on 2027-01-15
+S3,row:SPY270115P00700000,PASS,0.2095767963,0.2095767963,1.8512968935624485e-13,0.0001,[ONE_MODEL_FLAG] Black-Scholes IV of mid 15.0900
+S4,row:SPY270115P00700000,PASS,14.55848389,14.55848389,0.0,0.0001,[ONE_MODEL_FLAG] BS price at C's neighbour vol 0.2031
+S6,row:SPY270115P00700000,PASS,no FAIL,no FAIL,,,[ONE_MODEL_FLAG] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY270115P00700000,PASS,PASS,PASS,,,"[ONE_MODEL_FLAG] American bounds parity: bid/ask allow spot [700.94, 704.66], Gate-1 spot 702.85: Reviewer PASS, D PASS"
+S1,row:SPY261223C00705000,PASS,7.83/8.17/705/702.8500,7.83/8.17/705/702.8500,,,[UNTESTED] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY261223C00705000,PASS,0.02509009571,0.02509009571,5.204170427930421e-17,1e-09,[UNTESTED] years to 16:00 NY fixing on 2026-12-23
+S3,row:SPY261223C00705000,PASS,0.1974601999,0.1974601999,4.440892098500626e-16,0.0001,[UNTESTED] Black-Scholes IV of mid 8.0000
+S4,row:SPY261223C00705000,PASS,8.379136976,8.379136976,5.684341886080802e-14,0.0001,[UNTESTED] BS price at C's neighbour vol 0.2060
+S6,row:SPY261223C00705000,PASS,no FAIL,no FAIL,,,[UNTESTED] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY261223C00705000,PASS,PASS,PASS,,,"[UNTESTED] American bounds parity: bid/ask allow spot [700.95, 702.57], Gate-1 spot 702.85: Reviewer PASS, D PASS"
+S1,row:SPXW270114P06300000,PASS,27.0/27.9/6300/7039.9300,27.0/27.9/6300/7039.9300,,,[UNTESTED] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW270114P06300000,PASS,0.08536391531,0.08536391531,0.0,1e-09,[UNTESTED] years to 16:00 NY fixing on 2027-01-14
+S3,row:SPXW270114P06300000,PASS,0.3023512261,0.3023512261,4.996003610813204e-16,0.0001,[UNTESTED] Black-Scholes IV of mid 27.4500
+S4,row:SPXW270114P06300000,PASS,27.23464546,27.23464546,0.0,0.0001,[UNTESTED] BS price at C's neighbour vol 0.3017
+S5,row:SPXW270114P06300000,PASS,27.07651488,27.07651488,0.0,0.0001,"[UNTESTED] CRR (European, n=200) at B's vol 0.3016"
+S6,row:SPXW270114P06300000,PASS,no FAIL,no FAIL,,,[UNTESTED] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPXW270114P06300000,INFO,NA,NA,,,[UNTESTED] no two-sided raw parity partner; D parity NA
+S1,row:SPY261222C00720000,PASS,1.69/1.76/720/702.8500,1.69/1.76/720/702.8500,,,[CONSISTENT_D_WARN] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPY261222C00720000,PASS,0.02235037294,0.02235037294,4.85722573273506e-17,1e-09,[CONSISTENT_D_WARN] years to 16:00 NY fixing on 2026-12-22
+S3,row:SPY261222C00720000,PASS,0.169281251,0.169281251,3.3306690738754696e-16,0.0001,[CONSISTENT_D_WARN] Black-Scholes IV of mid 1.7250
+S4,row:SPY261222C00720000,PASS,1.742566062,1.742566062,4.263256414560601e-14,0.0001,[CONSISTENT_D_WARN] BS price at C's neighbour vol 0.1699
+S5,row:SPY261222C00720000,PASS,1.744770635,1.744770635,0.0,0.0001,"[CONSISTENT_D_WARN] CRR (American, n=200) at B's vol 0.1699"
+S6,row:SPY261222C00720000,PASS,no FAIL,no FAIL,,,[CONSISTENT_D_WARN] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPY261222C00720000,PASS,WARN,WARN,,,"[CONSISTENT_D_WARN] American bounds parity: bid/ask allow spot [700.63, 702.15], Gate-1 spot 702.85: Reviewer WARN, D WARN"
+S1,row:SPXW261231P05350000,PASS,2.05/2.2/5350/7039.9300,2.05/2.2/5350/7039.9300,,,[CONSISTENT_D_WARN] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261231P05350000,PASS,0.04700779773,0.04700779773,6.245004513516506e-17,1e-09,[CONSISTENT_D_WARN] years to 16:00 NY fixing on 2026-12-31
+S3,row:SPXW261231P05350000,PASS,0.5371552233,0.5371552233,1.9984014443252818e-15,0.0001,[CONSISTENT_D_WARN] Black-Scholes IV of mid 2.1250
+S4,row:SPXW261231P05350000,PASS,1.985121382,1.985121382,0.0,0.0001,[CONSISTENT_D_WARN] BS price at C's neighbour vol 0.5327
+S5,row:SPXW261231P05350000,PASS,1.987549868,1.987549868,3.9968028886505635e-15,0.0001,"[CONSISTENT_D_WARN] CRR (European, n=200) at B's vol 0.5337"
+S6,row:SPXW261231P05350000,PASS,no FAIL,no FAIL,,,[CONSISTENT_D_WARN] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPXW261231P05350000,INFO,NA,WARN,,,"[CONSISTENT_D_WARN] European parity: bid/ask allow spot [7097.19, 7112.35], Gate-1 spot 7039.93: Reviewer WARN, D NA"
+S1,row:SPXW261222P05950000,PASS,1.7/1.9/5950/7039.9300,1.7/1.9/5950/7039.9300,,,[CONSISTENT] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW261222P05950000,PASS,0.02235029548,0.02235029548,7.632783294297951e-17,1e-09,[CONSISTENT] years to 16:00 NY fixing on 2026-12-22
+S3,row:SPXW261222P05950000,PASS,0.4934304519,0.4934304519,0.0,0.0001,[CONSISTENT] Black-Scholes IV of mid 1.8000
+S4,row:SPXW261222P05950000,PASS,1.753859436,1.753859436,4.263256414560601e-14,0.0001,[CONSISTENT] BS price at C's neighbour vol 0.4918
+S5,row:SPXW261222P05950000,PASS,1.756789458,1.756789458,2.220446049250313e-16,0.0001,"[CONSISTENT] CRR (European, n=200) at B's vol 0.4930"
+S6,row:SPXW261222P05950000,PASS,no FAIL,no FAIL,,,[CONSISTENT] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPXW261222P05950000,INFO,NA,NA,,,[CONSISTENT] no two-sided raw parity partner; D parity NA
+S1,row:SPXW270112P06900000,PASS,101.1/102.2/6900/7039.9300,101.1/102.2/6900/7039.9300,,,[CONSISTENT] bid/ask/strike/spot in table equal raw chain files
+S2,row:SPXW270112P06900000,PASS,0.07988447068,0.07988447068,6.938893903907228e-17,1e-09,[CONSISTENT] years to 16:00 NY fixing on 2027-01-12
+S3,row:SPXW270112P06900000,PASS,0.2150209087,0.2150209087,3.885780586188048e-16,0.0001,[CONSISTENT] Black-Scholes IV of mid 101.6500
+S4,row:SPXW270112P06900000,PASS,101.5736565,101.5736565,0.0,0.0001,[CONSISTENT] BS price at C's neighbour vol 0.2149
+S5,row:SPXW270112P06900000,PASS,101.7225363,101.7225363,1.4210854715202004e-14,0.0001,"[CONSISTENT] CRR (European, n=200) at B's vol 0.2149"
+S6,row:SPXW270112P06900000,PASS,no FAIL,no FAIL,,,[CONSISTENT] raw-neighbour strike checks: no executable violation | D strike verdict: no strike FAIL
+S7,row:SPXW270112P06900000,INFO,NA,NA,,,[CONSISTENT] no two-sided raw parity partner; D parity NA
+H1,row:SPXW261222P07295000,PASS,RULE_IN_THE_MONEY,"put K=7295, S=7039.93",,,"[HELD_BACK] hold reason 'RULE_IN_THE_MONEY' reproduced from raw quote: put K=7295, S=7039.93"
+H1,row:SPY261218C00545000,PASS,RULE_IN_THE_MONEY,"call K=545, S=702.85",,,"[HELD_BACK] hold reason 'RULE_IN_THE_MONEY' reproduced from raw quote: call K=545, S=702.85"
+H1,row:SPXW261215C07185000,PASS,RULE_NEAR_EXPIRY(<2d),1.16 days to expiry,,,[HELD_BACK] hold reason 'RULE_NEAR_EXPIRY(<2d)' reproduced from raw quote: 1.16 days to expiry
+H1,row:SPXW261215P07560000,PASS,RULE_NEAR_EXPIRY(<2d),1.16 days to expiry,,,[HELD_BACK] hold reason 'RULE_NEAR_EXPIRY(<2d)' reproduced from raw quote: 1.16 days to expiry
+H1,row:SPXO261216C07070000,PASS,STATUS_ASK,UNKNOWN_ROOT (root SPXO),,,[HELD_BACK] hold reason 'STATUS_ASK' reproduced from raw quote: UNKNOWN_ROOT (root SPXO)
+H1,row:SPXW261214P06510000,PASS,STATUS_ASK,"QUOTE_MISSING (bid=nan, ask=0.05)",,,"[HELD_BACK] hold reason 'STATUS_ASK' reproduced from raw quote: QUOTE_MISSING (bid=nan, ask=0.05)"
+H1,row:SPY261216C00745000,PASS,STATUS_EXCLUDE,WIDE_SPREAD (rel spread 0.667 vs limit 0.5),,,[HELD_BACK] hold reason 'STATUS_EXCLUDE' reproduced from raw quote: WIDE_SPREAD (rel spread 0.667 vs limit 0.5)
+H1,row:SPY270115C00950000,PASS,STATUS_EXCLUDE,"ZERO_BID (bid=0.0, ask=0.02)",,,"[HELD_BACK] hold reason 'STATUS_EXCLUDE' reproduced from raw quote: ZERO_BID (bid=0.0, ask=0.02)"
+H1,row:SPY270115P00870000,PASS,STATUS_FLAG,BELOW_LOWER_BOUND (ask 133.06 vs lower bound 167.1500 (tol 0.3514)),,,[HELD_BACK] hold reason 'STATUS_FLAG' reproduced from raw quote: BELOW_LOWER_BOUND (ask 133.06 vs lower bound 167.1500 (tol 0.3514))
+H1,row:SPXW261231P08105000,PASS,STATUS_FLAG,BELOW_LOWER_BOUND (ask 789.1 vs lower bound 1052.7304 (tol 3.5200)),,,[HELD_BACK] hold reason 'STATUS_FLAG' reproduced from raw quote: BELOW_LOWER_BOUND (ask 789.1 vs lower bound 1052.7304 (tol 3.5200))

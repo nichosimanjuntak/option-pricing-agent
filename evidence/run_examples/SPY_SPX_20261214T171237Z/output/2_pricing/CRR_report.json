@@ -1,0 +1,499 @@
+{
+  "run_folder": "SPY_SPX_20261214T171237Z",
+  "method": "CRR binomial tree",
+  "input": "runs/SPY_SPX_20261214T171237Z/output/1_intake/approved_rows.csv",
+  "fatal": [],
+  "input_sha256": {
+    "approved_rows.csv": "8320f99e0be356383428dfaf34ad2e88707ace7e419b591e3dc027fdc576c469",
+    "validation_log.json": "84903a9dacf5edc77d6e653fc3e7b037b6177a8c63470d324f686274ddab1550"
+  },
+  "gate1_rules": {
+    "min_days": 2.0,
+    "otm_only": true,
+    "otm_definition": "call: strike >= spot; put: strike <= spot"
+  },
+  "gate1_rows_proposed": 4902,
+  "gate1": {
+    "validation_log_state": "pending",
+    "approved_flag": true,
+    "passed": true
+  },
+  "config": {
+    "n_steps": 200,
+    "n_check": 400,
+    "iv_lo": 0.01,
+    "iv_hi": 5.0,
+    "iv_vol_tol": 1e-05,
+    "iv_band": true,
+    "min_days": 2.0,
+    "put_call_gap_tol": 0.02,
+    "chunk": 3000
+  },
+  "n_rows": 4902,
+  "n_attempted": 4902,
+  "b_status_counts": {
+    "PRICED": 4770,
+    "IV_ONLY": 132
+  },
+  "b_status_by_ticker": {
+    "SPY": {
+      "PRICED": 961,
+      "IV_ONLY": 40
+    },
+    "^SPX": {
+      "PRICED": 3809,
+      "IV_ONLY": 92
+    }
+  },
+  "within_spread_share": 0.8473794549266247,
+  "note_counts": {
+    "OUTSIDE_SPREAD": 728,
+    "PUT_CALL_IV_GAP": 612,
+    "TREE_NOT_CONVERGED": 10,
+    "NEIGHBOUR_GAP_WIDE": 6,
+    "EARLY_EXERCISE_MATERIAL": 3
+  },
+  "limitations": [
+    "iv_mid reproduces each row's own mid by construction: calibration, not validation (slide limitation 4).",
+    "model_price uses vols from neighbouring strikes of the same snapshot: a consistency check across strikes, not out-of-sample evidence. Agent C (Black-Scholes) and Agent D (parity/convexity) supply the independent checks.",
+    "Exercise style is written down per row from Agent A's product rule (plain equity/ETF tickers american, listed cash-settled indices european); it is an assumption, not retrieved per contract.",
+    "Dividends are a continuous trailing yield (an index uses its ETF proxy's yield, e.g. SPY for ^SPX). Discrete ex-dividend dates are not modelled; with out-of-the-money rows only, the effect on early exercise is small but not zero.",
+    "Yahoo quotes across strikes are not simultaneous: errors vs neighbour vol alternate in sign from strike to strike and do not shrink with more tree steps (tested n=200 vs 1000), so they are quote noise, not tree error. within_spread is therefore a strict test; within_2_half_spreads is also reported.",
+    "Flat 13-week T-bill rate for all expiries; constant volatility inside each tree.",
+    "Yahoo bid/ask carry no timestamp; quotes are treated as of retrieval time (Agent A checked European spot alignment with put-call parity; American-style tickers are not covered)."
+  ],
+  "put_call_gap_flagged": [
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-18",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2739,
+      "call_strike": 703.0,
+      "call_iv": 0.2333,
+      "gap_vol_pts": -4.06,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-21",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2311,
+      "call_strike": 703.0,
+      "call_iv": 0.1921,
+      "gap_vol_pts": -3.9,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-22",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2327,
+      "call_strike": 703.0,
+      "call_iv": 0.195,
+      "gap_vol_pts": -3.76,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-23",
+      "series": "PM",
+      "put_strike": 700.0,
+      "put_iv": 0.2371,
+      "call_strike": 705.0,
+      "call_iv": 0.1973,
+      "gap_vol_pts": -3.98,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-24",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2289,
+      "call_strike": 703.0,
+      "call_iv": 0.1956,
+      "gap_vol_pts": -3.33,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-31",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2152,
+      "call_strike": 703.0,
+      "call_iv": 0.1897,
+      "gap_vol_pts": -2.55,
+      "flagged": true
+    }
+  ],
+  "put_call_gap_table": [
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-16",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2413,
+      "call_strike": 703.0,
+      "call_iv": 0.2548,
+      "gap_vol_pts": 1.36,
+      "flagged": false
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-17",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2419,
+      "call_strike": 703.0,
+      "call_iv": 0.2544,
+      "gap_vol_pts": 1.25,
+      "flagged": false
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-18",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2739,
+      "call_strike": 703.0,
+      "call_iv": 0.2333,
+      "gap_vol_pts": -4.06,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-21",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2311,
+      "call_strike": 703.0,
+      "call_iv": 0.1921,
+      "gap_vol_pts": -3.9,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-22",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2327,
+      "call_strike": 703.0,
+      "call_iv": 0.195,
+      "gap_vol_pts": -3.76,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-23",
+      "series": "PM",
+      "put_strike": 700.0,
+      "put_iv": 0.2371,
+      "call_strike": 705.0,
+      "call_iv": 0.1973,
+      "gap_vol_pts": -3.98,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-24",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2289,
+      "call_strike": 703.0,
+      "call_iv": 0.1956,
+      "gap_vol_pts": -3.33,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-31",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2152,
+      "call_strike": 703.0,
+      "call_iv": 0.1897,
+      "gap_vol_pts": -2.55,
+      "flagged": true
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2027-01-08",
+      "series": "PM",
+      "put_strike": 702.0,
+      "put_iv": 0.2069,
+      "call_strike": 703.0,
+      "call_iv": 0.1908,
+      "gap_vol_pts": -1.61,
+      "flagged": false
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2027-01-15",
+      "series": "PM",
+      "put_strike": 700.0,
+      "put_iv": 0.2079,
+      "call_strike": 705.0,
+      "call_iv": 0.1907,
+      "gap_vol_pts": -1.72,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-16",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2542,
+      "call_strike": 7055.0,
+      "call_iv": 0.2463,
+      "gap_vol_pts": -0.79,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-17",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2498,
+      "call_strike": 7040.0,
+      "call_iv": 0.2489,
+      "gap_vol_pts": -0.09,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-18",
+      "series": "AM",
+      "put_strike": 7020.0,
+      "put_iv": 0.2409,
+      "call_strike": 7040.0,
+      "call_iv": 0.2457,
+      "gap_vol_pts": 0.49,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-18",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2465,
+      "call_strike": 7045.0,
+      "call_iv": 0.2481,
+      "gap_vol_pts": 0.16,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-21",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2123,
+      "call_strike": 7040.0,
+      "call_iv": 0.2144,
+      "gap_vol_pts": 0.21,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-22",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2136,
+      "call_strike": 7040.0,
+      "call_iv": 0.2177,
+      "gap_vol_pts": 0.4,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-23",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2147,
+      "call_strike": 7050.0,
+      "call_iv": 0.2168,
+      "gap_vol_pts": 0.21,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-24",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2098,
+      "call_strike": 7040.0,
+      "call_iv": 0.219,
+      "gap_vol_pts": 0.92,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-28",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.1928,
+      "call_strike": 7040.0,
+      "call_iv": 0.1955,
+      "gap_vol_pts": 0.27,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-29",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1968,
+      "call_strike": 7040.0,
+      "call_iv": 0.1999,
+      "gap_vol_pts": 0.32,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-30",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.2,
+      "call_strike": 7045.0,
+      "call_iv": 0.2029,
+      "gap_vol_pts": 0.29,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-31",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.2016,
+      "call_strike": 7040.0,
+      "call_iv": 0.21,
+      "gap_vol_pts": 0.84,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-04",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1931,
+      "call_strike": 7040.0,
+      "call_iv": 0.1972,
+      "gap_vol_pts": 0.41,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-05",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1953,
+      "call_strike": 7050.0,
+      "call_iv": 0.1967,
+      "gap_vol_pts": 0.14,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-06",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.198,
+      "call_strike": 7050.0,
+      "call_iv": 0.1985,
+      "gap_vol_pts": 0.05,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-07",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1984,
+      "call_strike": 7040.0,
+      "call_iv": 0.2004,
+      "gap_vol_pts": 0.2,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-08",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.1991,
+      "call_strike": 7040.0,
+      "call_iv": 0.2034,
+      "gap_vol_pts": 0.43,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-11",
+      "series": "PM",
+      "put_strike": 7025.0,
+      "put_iv": 0.1963,
+      "call_strike": 7040.0,
+      "call_iv": 0.1977,
+      "gap_vol_pts": 0.14,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-12",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1968,
+      "call_strike": 7050.0,
+      "call_iv": 0.1986,
+      "gap_vol_pts": 0.18,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-13",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.2002,
+      "call_strike": 7040.0,
+      "call_iv": 0.201,
+      "gap_vol_pts": 0.08,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-14",
+      "series": "PM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1994,
+      "call_strike": 7050.0,
+      "call_iv": 0.2017,
+      "gap_vol_pts": 0.23,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-15",
+      "series": "AM",
+      "put_strike": 7030.0,
+      "put_iv": 0.1982,
+      "call_strike": 7045.0,
+      "call_iv": 0.204,
+      "gap_vol_pts": 0.58,
+      "flagged": false
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-15",
+      "series": "PM",
+      "put_strike": 7035.0,
+      "put_iv": 0.199,
+      "call_strike": 7040.0,
+      "call_iv": 0.205,
+      "gap_vol_pts": 0.6,
+      "flagged": false
+    }
+  ],
+  "runtime_seconds": 37.5
+}

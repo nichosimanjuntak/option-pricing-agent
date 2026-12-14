@@ -31,7 +31,7 @@ option_pricing/            the Team Skill package (import this folder into WorkS
   requirements-lock.txt    exact tested versions (use this to reproduce the example)
 evidence/
   run_examples/SPY_SPX_20261211T084423Z/   cached run outside US market hours (raw data + every output)
-  run_examples/SPY_SPX_20261214T161558Z/   cached run during US market hours (raw data + every output)
+  run_examples/SPY_SPX_20261214T171237Z/   cached run during US market hours (raw data + every output)
   report/                  report draft (PDF)
   screenshots/             WorkSwarm screenshots
 ```
@@ -39,11 +39,11 @@ evidence/
 ## Install
 
 1. Install WorkSwarm / JiuwenSwarm with team skills (Cluster mode): https://github.com/openJiuwen-ai/jiuwenswarm
-2. Install Python 3.12 (tested: 3.12.4) and the locked requirements, preferably in a fresh virtual environment:
+2. Install Python 3.9 or newer (WorkSwarm runs used 3.9.6) and the locked requirements, preferably in a fresh virtual environment:
    ```
    pip install -r option_pricing/requirements-lock.txt
    ```
-   The scripts need only pandas and numpy. `yfinance` is needed only for the data fetch. The lock (pandas 3.1.1, numpy 2.2.6) matters for reproducing the Gate 1 fingerprint, because the CSV number formatting depends on the pandas version. pandas 2.2.3 and 3.0.5 were also checked to reproduce the 11 Dec fingerprint.
+   The scripts need only pandas and numpy. `yfinance` is needed only for the data fetch. The lock (pandas 2.2.3, numpy 2.0.2) is the environment WorkSwarm used for the 14 Dec run. It matters for reproducing the Gate 1 fingerprint, because the CSV number formatting depends on the pandas version. pandas 3.0.5 with numpy 2.5.3 was also checked to reproduce both fingerprints.
 3. In WorkSwarm, open Skills, import the `option_pricing/` folder, then validate it:
    ```
    /teamskills validate <absolute path to option_pricing> --type teamskills
@@ -113,23 +113,24 @@ The `output/` folder in `evidence/` keeps the original v0.1 results: 4,061 spot 
 
 ### Second example: during US market hours
 
-`evidence/run_examples/SPY_SPX_20261214T161558Z/` was fetched on 14 Dec 2026 at 16:15 UTC (11:15 New York), with the market open. Its `output/` folder holds the WorkSwarm run, made with v0.1 scripts, through both gates. To replay it, use the same commands with `EX` pointed at this folder. The Gate 1 fingerprint is `22ebf2dd3cd642d583bd4ab5e92551ddc8e6622623a6450cef1e1b0ca719515a`.
+`evidence/run_examples/SPY_SPX_20261214T171237Z/` was fetched on 14 Dec 2026 at 17:12 UTC (12:12 New York), with the market open. Its `output/` folder holds a full WorkSwarm team run made with the v0.2 scripts (all v1.1.0), through both gates. To replay it, use the same commands with `EX` pointed at this folder. The Gate 1 fingerprint is `8320f99e0be356383428dfaf34ad2e88707ace7e419b591e3dc027fdc576c469`.
 
 | Category | SPY | ^SPX | Total |
 |---|---:|---:|---:|
-| CONSISTENT | 345 | 3,228 | 3,573 |
-| CONSISTENT_D_WARN | 10 | 456 | 466 |
-| UNTESTED | 22 | 285 | 307 |
-| ONE_MODEL_FLAG | 23 | 69 | 92 |
-| MODELS_DISAGREE_WITH_QUOTE | 19 | 61 | 80 |
-| INPUT_FORWARD_MISMATCH | 656 | 0 | 656 |
-| QUOTE_ARBITRAGE | 24 | 39 | 63 |
-| HELD_BACK | 2,587 | 5,467 | 8,054 |
+| CONSISTENT | 686 | 3,020 | 3,706 |
+| CONSISTENT_D_WARN | 46 | 433 | 479 |
+| UNTESTED | 42 | 267 | 309 |
+| ONE_MODEL_FLAG | 21 | 70 | 91 |
+| MODELS_DISAGREE_WITH_QUOTE | 21 | 59 | 80 |
+| INPUT_FORWARD_MISMATCH | 170 | 0 | 170 |
+| QUOTE_ARBITRAGE | 15 | 52 | 67 |
+| HELD_BACK | 2,685 | 5,704 | 8,389 |
 | **Total** | 3,686 | 9,605 | 13,291 |
 
-Reviewer (v0.2 replay): `PASS with warnings`, with 193 PASS, 1 WARN, 0 FAIL and 18 INFO.
+The 67 QUOTE_ARBITRAGE rows are 55 convexity violations, 10 parity box-spread violations and 2 rows with both. As in the first example, they hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
 
-The original v0.1 run has 3,330 CONSISTENT, 934 INPUT_FORWARD_MISMATCH and 68 QUOTE_ARBITRAGE. With the American parity bounds, 278 SPY rows are no longer called a spot mismatch.
+- **Reviewer verdict:** `PASS with warnings`, with 185 PASS, 3 WARN, 0 FAIL and 22 INFO.
+- **Gate 2:** QUOTE_ARBITRAGE rows excluded; all other categories accepted.
 
 ## Changes in v0.2 (after prelim review)
 
@@ -152,9 +153,10 @@ The original v0.1 run has 3,330 CONSISTENT, 934 INPUT_FORWARD_MISMATCH and 68 QU
 | WorkSwarm validator (`validate_swarmskill.py`) | PASS, 0 errors, 0 warnings (v0.2) |
 | Script self-tests (6 scripts) | all pass, as listed above |
 | Offline rerun of the cached example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict as above |
-| Offline rerun of the market-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict as above |
-| Tampering tests on that rerun (negative prices in the decision table; CRR prices removed from B and the table; BS prices removed from the table) | Reviewer **FAIL** in all three cases (R15/R16) |
-| Full WorkSwarm team runs, 11 Dec (off-hours) and 14 Dec 2026 (market hours), SPY and ^SPX, v0.1 | both completed through both gates; Reviewer PASS with warnings |
+| Offline rerun of the market-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict identical to the WorkSwarm run |
+| Tampering tests on the 11 Dec rerun (negative prices in the decision table; CRR prices removed from B and the table; BS prices removed from the table) | Reviewer **FAIL** in all three cases (R15/R16) |
+| Full WorkSwarm team runs: 11 Dec 2026 off-hours (v0.1) and 14 Dec 2026 market hours (v0.2), SPY and ^SPX | both completed through both gates; Reviewer PASS with warnings |
+| WorkSwarm validation of the v0.2 package and self-tests inside WorkSwarm (Python 3.9.6, pandas 2.2.3, numpy 2.0.2) | PASS |
 
 **What a Reviewer PASS establishes:** the pipeline did what it says with its inputs. Counts are conserved, every copied value equals its source, the required results exist and are valid, and the sampled rows were recomputed with independent code. It does not establish that the inputs are right, that a quote is tradable, or that a model price is a fair value.
 

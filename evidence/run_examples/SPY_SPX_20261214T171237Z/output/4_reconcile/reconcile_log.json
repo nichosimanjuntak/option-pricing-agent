@@ -1,0 +1,79 @@
+{
+  "script": "reconcile.py",
+  "version": "1.1.0",
+  "agent": "E",
+  "run_at_utc": "2026-12-14T17:20:27.932163+00:00",
+  "run_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261214T171237Z/output/1_intake",
+  "pricing_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261214T171237Z/output/2_pricing",
+  "check_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261214T171237Z/output/3_check",
+  "out_dir": "/Users/nicho/.jiuwenswarm/agent/workspace/skills/option_pricing/runs/SPY_SPX_20261214T171237Z/output/4_reconcile",
+  "config": {
+    "model_tol_hs": 2.0,
+    "fwd_gap_pct": 0.1,
+    "iv_gap_volpts": 0.5,
+    "top_n": 20
+  },
+  "inputs": {
+    "approved_rows.csv": "runs/SPY_SPX_20261214T171237Z/output/1_intake/approved_rows.csv",
+    "validated_inputs.csv": "runs/SPY_SPX_20261214T171237Z/output/1_intake/validated_inputs.csv",
+    "CRR_prices.csv": "runs/SPY_SPX_20261214T171237Z/output/2_pricing/CRR_prices.csv",
+    "BS_prices.csv": "runs/SPY_SPX_20261214T171237Z/output/2_pricing/BS_prices.csv",
+    "checks_D.csv": "runs/SPY_SPX_20261214T171237Z/output/3_check/checks_D.csv",
+    "CRR_report.json": "runs/SPY_SPX_20261214T171237Z/output/2_pricing/CRR_report.json",
+    "BS_report.json": "runs/SPY_SPX_20261214T171237Z/output/2_pricing/BS_report.json",
+    "checks_D_log.json": "runs/SPY_SPX_20261214T171237Z/output/3_check/checks_D_log.json"
+  },
+  "inputs_sha256": {
+    "approved_rows.csv": "8320f99e0be356383428dfaf34ad2e88707ace7e419b591e3dc027fdc576c469",
+    "validated_inputs.csv": "9ac1f9e56e57c8d1db84a862726834906b3d8299488446a5d67ef57e1519e836",
+    "CRR_prices.csv": "e657990aa0bb5086925eabc4e198b82cb888eb91e0fcf19352177a815c5ceee2",
+    "BS_prices.csv": "81effb3bf19f1a26d85d55dd8944934cefd8d55109725d3b6019de9f4e2b7015",
+    "checks_D.csv": "a184da40778c4ca15234e1ae46ee25613cfbbd9fa8c392b3f94eee99a2ddb14e",
+    "CRR_report.json": "482e2a36b03882047949b7876c37bd8e26ce77464f014665c22e0025ffb428fe",
+    "BS_report.json": "0fc2cde055f7d2b63bfec4bf97e12bc75d396ae1cb74cec870dc7d2989e85a14",
+    "checks_D_log.json": "328dbd516e8bc82dd0cb94c6e98ee35495497c1802c261c5a83d2e3de11961dc"
+  },
+  "rows_in": {
+    "approved": 4902,
+    "held_back": 8389
+  },
+  "rows_out": 13291,
+  "category_counts": {
+    "HELD_BACK": 8389,
+    "CONSISTENT": 3706,
+    "CONSISTENT_D_WARN": 479,
+    "UNTESTED": 309,
+    "INPUT_FORWARD_MISMATCH": 170,
+    "ONE_MODEL_FLAG": 91,
+    "MODELS_DISAGREE_WITH_QUOTE": 80,
+    "QUOTE_ARBITRAGE": 67
+  },
+  "category_by_ticker": {
+    "SPY": {
+      "HELD_BACK": 2685,
+      "CONSISTENT": 686,
+      "INPUT_FORWARD_MISMATCH": 170,
+      "CONSISTENT_D_WARN": 46,
+      "UNTESTED": 42,
+      "ONE_MODEL_FLAG": 21,
+      "MODELS_DISAGREE_WITH_QUOTE": 21,
+      "QUOTE_ARBITRAGE": 15
+    },
+    "^SPX": {
+      "HELD_BACK": 5704,
+      "CONSISTENT": 3020,
+      "CONSISTENT_D_WARN": 433,
+      "UNTESTED": 267,
+      "ONE_MODEL_FLAG": 70,
+      "MODELS_DISAGREE_WITH_QUOTE": 59,
+      "QUOTE_ARBITRAGE": 52
+    }
+  },
+  "integrity": [],
+  "integrity_ok": true,
+  "notes": [
+    "validation_log.json still records Gate 1 as 'pending'; B and C ran with --gate1-approved. Record the human Gate 1 approval in the log for the audit trail."
+  ],
+  "boundaries": "classify only: no inputs, quotes or B/C/D values changed; no rows dropped",
+  "gate2": "pending human acceptance"
+}
