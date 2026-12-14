@@ -27,7 +27,7 @@ Script: `python scripts/checks.py --run $RUN`. Brief: `references/checks.md`.
 **Mandatory**
 - Send the Leader exactly one message: the handoff record below, nothing before or after it. Do not also write it to a separate file.
 - Never read a whole CSV or JSON log into context; read the summary, and look up a single row with `grep`.
-- Report the parity-implied spot versus the file spot per ticker.
+- Report, per ticker, how far the Gate-1 spot lies outside the spot range the quotes allow at bid/ask.
 - Report coverage gaps (parity NA when the in-the-money partner was held back).
 - On a non-zero exit, quote the script's message, do not retry the same command and do not work around it.
 

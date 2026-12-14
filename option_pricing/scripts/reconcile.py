@@ -155,7 +155,18 @@ def forward_table(d_log: dict, c_report: dict, b_report: dict, fwd_gap_pct: floa
     key = ["ticker", "expiry", "series"]
     frames = []
     if not d.empty:
-        frames.append(d[key + ["spot_gap_pct", "spot_implied", "spot_file", "pairs"]])
+        # v1.1: the decisive gap is how far the Gate-1 spot lies OUTSIDE the spot range
+        # the quotes allow at their bid/ask (American: parity bounds, so early exercise
+        # cannot trigger it). The mid-implied gap is kept as a diagnostic only.
+        d = d.rename(columns={"spot_gap_pct": "mid_gap_pct"})
+        if "spot_outside_feasible_pct" in d:
+            d["spot_gap_pct"] = d["spot_outside_feasible_pct"]
+        else:                                   # D log from v1.0: no feasibility field
+            d["spot_gap_pct"] = np.nan
+        if "parity_basis" not in d:
+            d["parity_basis"] = ""
+        frames.append(d[key + ["spot_gap_pct", "mid_gap_pct", "spot_implied", "spot_file", "pairs",
+                               "parity_basis"]])
     if not c.empty:
         frames.append(c[key + ["atm_iv_gap", "forward_check"]])
     if not b.empty:
@@ -165,17 +176,22 @@ def forward_table(d_log: dict, c_report: dict, b_report: dict, fwd_gap_pct: floa
     out = frames[0]
     for f in frames[1:]:
         out = out.merge(f, on=key, how="outer")
-    for col in ["spot_gap_pct", "atm_iv_gap", "forward_check", "b_gap_vol_pts"]:
+    for col in ["spot_gap_pct", "mid_gap_pct", "parity_basis", "atm_iv_gap", "forward_check", "b_gap_vol_pts"]:
         if col not in out:
             out[col] = np.nan
+    # chains without a D row inherit their ticker's parity basis (exercise style)
+    basis = out[out["parity_basis"].astype(str).str.len() > 0].groupby("ticker")["parity_basis"].first()
+    nob = out["parity_basis"].isna() | (out["parity_basis"].astype(str).isin(["", "nan"]))
+    out.loc[nob, "parity_basis"] = out.loc[nob, "ticker"].map(basis)
     # ticker-level median D gap, used where a chain has no D estimate
     tick_med = out.groupby("ticker")["spot_gap_pct"].median()
     out["ticker_median_gap_pct"] = out["ticker"].map(tick_med)
 
     def decide(r):
         if pd.notna(r.spot_gap_pct):
-            return abs(r.spot_gap_pct) > fwd_gap_pct, "D chain parity"
-        if r.forward_check == "FORWARD_MISMATCH":
+            return abs(r.spot_gap_pct) > fwd_gap_pct, "D bid/ask parity range"
+        # C's ATM IV test is European; on an American chain early exercise alone can trip it
+        if r.forward_check == "FORWARD_MISMATCH" and str(r.parity_basis).startswith("European"):
             return True, "C ATM put/call IV"
         if pd.notna(r.ticker_median_gap_pct):
             return abs(r.ticker_median_gap_pct) > fwd_gap_pct, "D ticker median"
@@ -249,7 +265,7 @@ def write_text(m: pd.DataFrame) -> pd.DataFrame:
         e = [d_txt, b_txt, c_txt, f"IV CRR {r.crr_iv_mid:.4f} / BS {r.bs_iv_mid:.4f}"
              if pd.notna(r.crr_iv_mid) and pd.notna(r.bs_iv_mid) else "IV na"]
         if cat == "INPUT_FORWARD_MISMATCH" or r.fwd_mismatch:
-            e.append(f"chain spot gap {fmt(r.spot_gap_pct, 2)}% ({r.fwd_basis})")
+            e.append(f"Gate-1 spot {fmt(r.spot_gap_pct, 2)}% outside the spot range the quotes allow ({r.fwd_basis})")
         if cat == "QUOTE_ARBITRAGE" and isinstance(r.d_evidence, str):
             e.append("D: " + r.d_evidence[:220])
         evid.append(" | ".join(e))
@@ -259,8 +275,9 @@ def write_text(m: pd.DataFrame) -> pd.DataFrame:
             if r.b_off and r.c_off:
                 fi += "; both pricers also find it off its neighbours"
         elif cat == "INPUT_FORWARD_MISMATCH":
-            fi = (f"{r.ticker} option quotes imply a spot {fmt(r.spot_gap_pct, 2)}% from the file spot: "
-                  "spot/forward input disagrees with the quotes, so IVs (put up, call down) and Greeks are biased")
+            fi = (f"{r.ticker} Gate-1 spot lies {fmt(r.spot_gap_pct, 2)}% outside the spot range its option quotes "
+                  "allow at bid/ask: under the stated inputs, IVs and Greeks are biased (consistency diagnostic, "
+                  "not a quote failure)")
         elif cat == "MODELS_DISAGREE_WITH_QUOTE":
             fi = "Arbitrage-free, but CRR and BS both price it outside the quote at neighbour-strike volatility"
         elif cat == "ONE_MODEL_FLAG":
@@ -536,13 +553,15 @@ def summary_md(run_name: str, table: pd.DataFrame, m: pd.DataFrame, fwd: pd.Data
     L += [f"METHOD_DIVERGENCE (IV gap > {cfg['iv_gap_volpts']} vol pts, wrong sign for American): {nd} rows.", ""]
 
     L += ["## 4. Spot / forward consistency per expiry",
-          "D: spot implied by put-call parity vs file spot. C: ATM put IV minus call IV. B: OTM call minus put IV at spot. "
-          f"Mismatch if |D gap| > {cfg['fwd_gap_pct']}% (C/B used where D has no estimate).", ""]
+          "D: how far the Gate-1 spot lies outside the spot range the quotes allow at bid/ask (0 = inside; "
+          "European parity equality, American parity bounds). D_mid_gap: mid-implied spot gap, diagnostic only. "
+          "C: ATM put IV minus call IV. B: OTM call minus put IV at spot. "
+          f"Mismatch if |D gap| > {cfg['fwd_gap_pct']}% (C used only for European chains where D has no range).", ""]
     if not fwd.empty:
-        show = fwd[["ticker", "expiry", "series", "spot_gap_pct", "atm_iv_gap", "b_gap_vol_pts", "forward_check",
-                    "fwd_mismatch", "fwd_basis"]].copy()
+        show = fwd[["ticker", "expiry", "series", "spot_gap_pct", "mid_gap_pct", "atm_iv_gap", "b_gap_vol_pts",
+                    "forward_check", "fwd_mismatch", "fwd_basis"]].copy()
         show["atm_iv_gap"] = show["atm_iv_gap"] * 100
-        show = show.rename(columns={"spot_gap_pct": "D_gap_pct", "atm_iv_gap": "C_atm_gap_volpts",
+        show = show.rename(columns={"spot_gap_pct": "D_gap_pct", "mid_gap_pct": "D_mid_gap_pct", "atm_iv_gap": "C_atm_gap_volpts",
                                     "b_gap_vol_pts": "B_gap_volpts", "forward_check": "C_check"})
         L += [md_table(show.round(3).set_index(["ticker", "expiry", "series"])), ""]
         for t, g in fwd.groupby("ticker"):
@@ -596,7 +615,7 @@ def summary_md(run_name: str, table: pd.DataFrame, m: pd.DataFrame, fwd: pd.Data
             med = f"median {gp.median():+.2f}%" if len(gp) else "no parity estimate"
             parts.append(f"{t} {med}, {int(g.fwd_mismatch.sum())}/{len(g)} chains flagged, "
                          f"{int((fm.ticker == t).sum())} rows")
-        L.append(f"{q}. **Spot/forward**: the option quotes imply a different spot from the file spot "
+        L.append(f"{q}. **Spot/forward**: the Gate-1 spot lies outside the spot range the option quotes allow "
                  f"({'; '.join(parts)}; {len(fm)} priced rows in total). Re-run Agent A with a re-fetched (or "
                  "parity-implied, as a declared rule) spot and re-price, or accept these rows with 'IV/Greeks biased' "
                  "as a limitation?")
@@ -670,13 +689,21 @@ def selftest() -> int:
 
     # forward table: D gap decides; C used when D missing; ticker median fallback
     d_log = {"chain_forwards": [
-        {"ticker": "SPY", "expiry": "E1", "series": "PM", "spot_gap_pct": -0.30, "spot_implied": 1, "spot_file": 1, "pairs": 5},
-        {"ticker": "^SPX", "expiry": "E1", "series": "PM", "spot_gap_pct": 0.01, "spot_implied": 1, "spot_file": 1, "pairs": 5}]}
+        {"ticker": "SPY", "expiry": "E1", "series": "PM", "spot_gap_pct": -0.50, "spot_outside_feasible_pct": -0.30,
+         "parity_basis": "American bounds (early exercise allowed)", "spot_implied": 1, "spot_file": 1, "pairs": 5},
+        {"ticker": "^SPX", "expiry": "E1", "series": "PM", "spot_gap_pct": 0.40, "spot_outside_feasible_pct": 0.0,
+         "parity_basis": "European equality", "spot_implied": 1, "spot_file": 1, "pairs": 5},
+        # American chain, spot inside its feasible range: a large mid gap (early exercise) is NOT a mismatch
+        {"ticker": "QQQ", "expiry": "E1", "series": "PM", "spot_gap_pct": -0.80, "spot_outside_feasible_pct": 0.0,
+         "parity_basis": "American bounds (early exercise allowed)", "spot_implied": 1, "spot_file": 1, "pairs": 5}]}
     c_rep = {"forward_check": [
         {"ticker": "SPY", "expiry": "E2", "series": "PM", "atm_iv_gap": 0.1, "forward_check": "NOT_TESTABLE"},
-        {"ticker": "^SPX", "expiry": "E3", "series": "PM", "atm_iv_gap": 0.1, "forward_check": "FORWARD_MISMATCH"}]}
+        {"ticker": "^SPX", "expiry": "E3", "series": "PM", "atm_iv_gap": 0.1, "forward_check": "FORWARD_MISMATCH"},
+        # American chain with no D range: C's European ATM test must not decide
+        {"ticker": "QQQ", "expiry": "E4", "series": "PM", "atm_iv_gap": 0.1, "forward_check": "FORWARD_MISMATCH"}]}
     ft = forward_table(d_log, c_rep, {}, 0.10).set_index(["ticker", "expiry"])
-    exp_fwd = {("SPY", "E1"): True, ("^SPX", "E1"): False, ("SPY", "E2"): True, ("^SPX", "E3"): True}
+    exp_fwd = {("SPY", "E1"): True, ("^SPX", "E1"): False, ("SPY", "E2"): True, ("^SPX", "E3"): True,
+               ("QQQ", "E1"): False, ("QQQ", "E4"): False}
     bad += [(k, bool(ft.loc[k, "fwd_mismatch"]), v) for k, v in exp_fwd.items() if bool(ft.loc[k, "fwd_mismatch"]) != v]
 
     n = len(cases) + len(exp_flags) + len(exp_fwd)

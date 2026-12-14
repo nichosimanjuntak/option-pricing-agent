@@ -1,0 +1,402 @@
+{
+  "script": "checks.py",
+  "version": "1.0.0",
+  "run_at_utc": "2026-12-14T16:35:29.368810+00:00",
+  "run_dir": "runs/SPY_SPX_20261214T161558Z/output/1_intake",
+  "config": {
+    "tol_abs": 0.01,
+    "tol_rel_spot": 0.0005,
+    "tol_chain_rel_spot": 0.0002,
+    "fwd_min_pairs": 3,
+    "fwd_moneyness": 0.1,
+    "fwd_max_rel_spread": 0.2,
+    "max_neighbour_gap_rel": 0.1,
+    "mid_spread_frac": 0.5
+  },
+  "inputs_sha256": {
+    "approved_rows.csv": "22ebf2dd3cd642d583bd4ab5e92551ddc8e6622623a6450cef1e1b0ca719515a",
+    "validated_inputs.csv": "5a70868760519b1d0b39021a7a7263366f230e22f877378755d97fef8eea23bc"
+  },
+  "reference_rows": "validated_inputs.csv: usable rows (status INFER_IV/READY), 10769 rows",
+  "independence": "reads market quotes only; no Agent B/C outputs",
+  "n_rows": 5237,
+  "overall_counts": {
+    "PASS": 4174,
+    "WARN": 995,
+    "FAIL": 68
+  },
+  "integrity": [],
+  "n_outlier_quotes_reference": 336,
+  "chain_forwards": [
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-14",
+      "series": "PM",
+      "pvf_hat": 708.1740514545987,
+      "pairs": 15,
+      "spot_implied": 708.1781246117504,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.05389457325414293
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-15",
+      "series": "PM",
+      "pvf_hat": 708.1449428358865,
+      "pairs": 36,
+      "spot_implied": 708.1696667437365,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.055088243234657774
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-16",
+      "series": "PM",
+      "pvf_hat": 708.2178266757769,
+      "pairs": 43,
+      "spot_implied": 708.263206776755,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.041886815971103886
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-17",
+      "series": "PM",
+      "pvf_hat": 708.1261469054673,
+      "pairs": 54,
+      "spot_implied": 708.1921727140032,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.05191194620028927
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-18",
+      "series": "PM",
+      "pvf_hat": 706.4619848817063,
+      "pairs": 64,
+      "spot_implied": 706.5484591620789,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.2838913906967777
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-21",
+      "series": "PM",
+      "pvf_hat": 706.2184139521723,
+      "pairs": 62,
+      "spot_implied": 706.3666517143981,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.30955011369563357
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-22",
+      "series": "PM",
+      "pvf_hat": 706.0707486022978,
+      "pairs": 64,
+      "spot_implied": 706.2395500132961,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.32748814309356833
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-23",
+      "series": "PM",
+      "pvf_hat": 706.0714150825074,
+      "pairs": 20,
+      "spot_implied": 706.260811919868,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.32448742239639117
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-24",
+      "series": "PM",
+      "pvf_hat": 706.0300834919352,
+      "pairs": 75,
+      "spot_implied": 706.2400638958865,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.3274156181711452
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2026-12-31",
+      "series": "PM",
+      "pvf_hat": 706.0309379072387,
+      "pairs": 129,
+      "spot_implied": 706.3850983190371,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.30694672024428327
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2027-01-08",
+      "series": "PM",
+      "pvf_hat": 705.9187048558547,
+      "pairs": 90,
+      "spot_implied": 706.4375956899501,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.2995376975908681
+    },
+    {
+      "ticker": "SPY",
+      "expiry": "2027-01-15",
+      "series": "PM",
+      "pvf_hat": 705.9876568901639,
+      "pairs": 28,
+      "spot_implied": 706.6508324031045,
+      "spot_file": 708.56,
+      "spot_gap_pct": -0.26944332122833536
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-14",
+      "series": "PM",
+      "pvf_hat": 7091.868807291966,
+      "pairs": 45,
+      "spot_implied": 7091.90959141805,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.003389784225515946
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-15",
+      "series": "PM",
+      "pvf_hat": 7090.798741787637,
+      "pairs": 81,
+      "spot_implied": 7091.04630156775,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.01556225449617088
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-16",
+      "series": "PM",
+      "pvf_hat": 7090.80328978877,
+      "pairs": 46,
+      "spot_implied": 7091.257637714606,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.01258239441345177
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-17",
+      "series": "PM",
+      "pvf_hat": 7090.766433638243,
+      "pairs": 97,
+      "spot_implied": 7091.427572145345,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.010186302526804525
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-18",
+      "series": "AM",
+      "pvf_hat": 7091.3269971940135,
+      "pairs": 51,
+      "spot_implied": 7092.138989810501,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.00015524473535588612
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-18",
+      "series": "PM",
+      "pvf_hat": 7091.6164696913565,
+      "pairs": 27,
+      "spot_implied": 7092.484510921451,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.004716636301416166
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-21",
+      "series": "PM",
+      "pvf_hat": 7089.745895398746,
+      "pairs": 119,
+      "spot_implied": 7091.234051908086,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.012914956563425672
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-22",
+      "series": "PM",
+      "pvf_hat": 7089.802103249249,
+      "pairs": 114,
+      "spot_implied": 7091.497066580625,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.009206424277186098
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-23",
+      "series": "PM",
+      "pvf_hat": 7089.678723144958,
+      "pairs": 108,
+      "spot_implied": 7091.5804543689155,
+      "spot_file": 7092.15,
+      "spot_gap_pct": -0.008030648408230423
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-24",
+      "series": "PM",
+      "pvf_hat": 7091.866816213547,
+      "pairs": 129,
+      "spot_implied": 7093.976001584279,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.02574679870390728
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-28",
+      "series": "PM",
+      "pvf_hat": 7089.3534254764545,
+      "pairs": 102,
+      "spot_implied": 7092.289100568338,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.0019613314486965905
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-29",
+      "series": "PM",
+      "pvf_hat": 7089.2178484958295,
+      "pairs": 82,
+      "spot_implied": 7092.360287646252,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.0029650761229182976
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-30",
+      "series": "PM",
+      "pvf_hat": 7089.348091693695,
+      "pairs": 92,
+      "spot_implied": 7092.697418552438,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.007718654462163244
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2026-12-31",
+      "series": "PM",
+      "pvf_hat": 7091.3688926769555,
+      "pairs": 204,
+      "spot_implied": 7094.926069092789,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.03914284233679233
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-04",
+      "series": "PM",
+      "pvf_hat": 7089.157624875229,
+      "pairs": 73,
+      "spot_implied": 7093.541075169931,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.019614294253944564
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-05",
+      "series": "PM",
+      "pvf_hat": 7089.18698132879,
+      "pairs": 70,
+      "spot_implied": 7093.77731125435,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.022945245861283325
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-06",
+      "series": "PM",
+      "pvf_hat": 7088.578007376518,
+      "pairs": 68,
+      "spot_implied": 7093.374792785005,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.017269696566013515
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-07",
+      "series": "PM",
+      "pvf_hat": 7087.934328321539,
+      "pairs": 61,
+      "spot_implied": 7092.937515205116,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.011104040454812392
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-08",
+      "series": "PM",
+      "pvf_hat": 7089.333480579738,
+      "pairs": 122,
+      "spot_implied": 7094.544538974846,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.033763230823469215
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-11",
+      "series": "PM",
+      "pvf_hat": 7087.406324119908,
+      "pairs": 55,
+      "spot_implied": 7093.236485741794,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.015319553898240912
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-12",
+      "series": "PM",
+      "pvf_hat": 7087.679873454429,
+      "pairs": 40,
+      "spot_implied": 7093.71711993466,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.02209654244003101
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-13",
+      "series": "PM",
+      "pvf_hat": 7087.617242623717,
+      "pairs": 25,
+      "spot_implied": 7093.861299793449,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.02412949237464712
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-14",
+      "series": "PM",
+      "pvf_hat": 7087.416180480317,
+      "pairs": 27,
+      "spot_implied": 7093.866924743379,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.02420880471196707
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-15",
+      "series": "AM",
+      "pvf_hat": 7089.997115490189,
+      "pairs": 67,
+      "spot_implied": 7096.601105615753,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.06276101909510334
+    },
+    {
+      "ticker": "^SPX",
+      "expiry": "2027-01-15",
+      "series": "PM",
+      "pvf_hat": 7089.682426707127,
+      "pairs": 38,
+      "spot_implied": 7096.342169650086,
+      "spot_file": 7092.15,
+      "spot_gap_pct": 0.05910999696969732
+    }
+  ]
+}

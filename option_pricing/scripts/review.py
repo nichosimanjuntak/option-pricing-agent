@@ -28,6 +28,12 @@ Two kinds of check, every result written as PASS / WARN / FAIL / INFO:
        R13 spot measured before and after every chain: midpoint rule holds, size of the move  [WARN if large]
        R14 Gate 1 binding: the sha256 recorded in gate1_decision.md (what the human approved) equals the
            approved_rows.csv that B, C and D priced                    [WARN if no fingerprint was recorded]
+       R15 (v1.1) every copied value in the decision table (B/C prices, IVs, errors, statuses; D verdicts;
+           quotes) equals the upstream file it came from, for ALL priced rows
+       R16 (v1.1) required numerical results exist and are valid: B/C/D outputs and the decision table must
+           have finite, non-negative prices and positive IVs wherever the row's status says they were computed
+       R17 (v1.1) the spot range the quotes allow (bid-ask parity feasibility) re-derived per chain with the
+           Reviewer's own code vs D's value, which decides INPUT_FORWARD_MISMATCH
 
   2. Row-level recomputation on a reproducible sample (seeded; --per-category rows per category)
        S1  bid, ask, strike and spot in the table equal the raw chain files
@@ -36,7 +42,7 @@ Two kinds of check, every result written as PASS / WARN / FAIL / INFO:
        S4  C's out-of-sample price recomputed at C's neighbour vol
        S5  B's CRR price recomputed with an independent tree at B's vol
        S6  monotonicity / convexity with the raw neighbouring strikes vs D's verdict   [WARN if different]
-       S7  European put-call parity from the raw partner quote vs D's verdict          [WARN if different]
+       S7  put-call parity (bid-ask feasibility, v1.1 rule) from the raw quotes vs D's verdict [WARN if different]
        H1  held-back rows: the first hold reason reproduced from the raw quote
 
      S6/S7 use the raw neighbours without D's outlier isolation, so a difference is a WARN to look at,
@@ -64,7 +70,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NY = ZoneInfo("America/New_York")
 
 # Reviewer's own product facts (deliberately not imported from contract_specs.py)
@@ -332,6 +338,173 @@ def year_frac(expiry: str, root: str, retrieval: str) -> float:
     return (exp_dt - ret).total_seconds() / (365 * 86400)
 
 
+# ============================================================================ v1.1 consistency checks
+def _feq(a, b, rtol=1e-9, atol=1e-10) -> bool:
+    """Equal numbers (NaN == NaN), or equal strings."""
+    try:
+        fa, fb = float(a), float(b)
+    except (TypeError, ValueError):
+        sa = "" if (a is None or (isinstance(a, float) and math.isnan(a))) else str(a)
+        sb = "" if (b is None or (isinstance(b, float) and math.isnan(b))) else str(b)
+        return sa == sb
+    if (math.isnan(fa) and math.isnan(fb)) or fa == fb:      # fa == fb also covers +/-inf
+        return True
+    if not (math.isfinite(fa) and math.isfinite(fb)):
+        return False
+    return abs(fa - fb) <= atol + rtol * max(abs(fa), abs(fb))
+
+
+# decision-table column -> (upstream frame, upstream column)
+TABLE_SOURCES = {
+    "crr_model_price": ("B", "model_price"), "crr_iv_mid": ("B", "iv_mid"),
+    "crr_err_hs": ("B", "error_half_spreads"), "b_status": ("B", "b_status"),
+    "early_ex_premium": ("B", "early_ex_premium"),
+    "bs_model_price": ("C", "model_price_per_share"), "bs_iv_mid": ("C", "iv_mid"),
+    "bs_err_hs": ("C", "model_err_in_half_spreads"), "c_loo_status": ("C", "loo_status"),
+    "c_forward_check": ("C", "forward_check"),
+    "d_overall": ("D", "overall_result"), "d_failed_checks": ("D", "failed_checks"),
+    "d_warned_checks": ("D", "warned_checks"),
+    "bid": ("A", "bid_num"), "ask": ("A", "ask_num"), "strike": ("A", "strike_num"), "spot": ("A", "spot_num"),
+}
+
+
+def table_vs_upstream(E: pd.DataFrame, up: dict) -> list[str]:
+    """R15: every priced row's copied values equal the upstream files. up = {"A","B","C","D": frame indexed by id}."""
+    bad = []
+    P = E[E.priced.astype(str).str.lower() == "true"]
+    for col, (src, ucol) in TABLE_SOURCES.items():
+        if col not in P.columns:
+            bad.append(f"decision table has no column {col}")
+            continue
+        U = up.get(src)
+        if U is None or ucol not in U.columns:
+            bad.append(f"{src} output has no column {ucol}")
+            continue
+        for rid, val in zip(P["id"], P[col]):
+            if rid not in U.index:
+                bad.append(f"{rid}: missing from {src} output")
+                continue
+            if not _feq(val, U.at[rid, ucol]):
+                bad.append(f"{rid}: {col} = {val} in table but {U.at[rid, ucol]} in {src}")
+    return bad
+
+
+def _bad_num(x, positive=False) -> bool:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return True
+    return (not math.isfinite(v)) or (v <= 0 if positive else v < 0)
+
+
+def required_outputs(E: pd.DataFrame, B: pd.DataFrame, C: pd.DataFrame, D: pd.DataFrame) -> list[str]:
+    """R16: results that a row's own status says were computed must exist and be valid."""
+    bad = []
+    for r in B.itertuples(index=False):
+        st = str(r.b_status)
+        if st not in ("PRICED", "IV_ONLY", "NO_IV", "SKIPPED"):
+            bad.append(f"B {r.id}: unknown b_status '{st}'")
+        if st in ("PRICED", "IV_ONLY") and _bad_num(r.iv_mid, positive=True):
+            bad.append(f"B {r.id}: status {st} but iv_mid = {r.iv_mid}")
+        if st == "PRICED":
+            if _bad_num(r.model_price):
+                bad.append(f"B {r.id}: PRICED but model_price = {r.model_price}")
+            if _bad_num(r.vol_used, positive=True):
+                bad.append(f"B {r.id}: PRICED but vol_used = {r.vol_used}")
+            # error in half-spreads is +/-inf only for a zero-width quote (bid = ask): allowed there
+            try:
+                e = float(r.error_half_spreads)
+                hs = float(getattr(r, "half_spread", float("nan")))
+                if math.isnan(e) or (math.isinf(e) and not hs == 0.0):
+                    bad.append(f"B {r.id}: PRICED but error_half_spreads = {r.error_half_spreads}")
+            except (TypeError, ValueError):
+                bad.append(f"B {r.id}: PRICED but error_half_spreads missing")
+    for r in C.itertuples(index=False):
+        if str(r.iv_status) == "IV_SOLVED" and _bad_num(r.iv_mid, positive=True):
+            bad.append(f"C {r.contractSymbol}: IV_SOLVED but iv_mid = {r.iv_mid}")
+        if str(r.loo_status) in ("LOO_INSIDE", "LOO_WITHIN_QUOTE_NOISE", "LOO_OUTSIDE"):
+            if _bad_num(r.model_price_per_share):
+                bad.append(f"C {r.contractSymbol}: {r.loo_status} but model price = {r.model_price_per_share}")
+            if _bad_num(r.loo_vol, positive=True):
+                bad.append(f"C {r.contractSymbol}: {r.loo_status} but loo_vol = {r.loo_vol}")
+    for r in D.itertuples(index=False):
+        if str(r.overall_result) not in ("PASS", "WARN", "FAIL", "NOT_TESTED"):
+            bad.append(f"D {r.contractSymbol}: overall_result '{r.overall_result}'")
+    P = E[E.priced.astype(str).str.lower() == "true"]
+    for col, pos in (("crr_model_price", False), ("bs_model_price", False), ("crr_iv_mid", True), ("bs_iv_mid", True)):
+        if col not in P.columns:
+            bad.append(f"decision table: column {col} missing")
+            continue
+        v = pd.to_numeric(P[col], errors="coerce")
+        neg = P[(v < 0) | (pos & (v == 0)) | np.isinf(v)]
+        for rid, x in zip(neg["id"], neg[col]):
+            bad.append(f"table {rid}: invalid {col} = {x}")
+    for col in ("category", "d_overall"):
+        if col in P.columns and P[col].isna().any():
+            bad.append(f"decision table: {int(P[col].isna().sum())} priced rows without {col}")
+    return bad
+
+
+def pair_range(cb, ca, pb, pa, K, T, r, q, american: bool):
+    """Spot range for which some prices inside both bid/ask spreads satisfy parity (own code)."""
+    lo, hi = cb - pa, ca - pb
+    dr, dq = math.exp(-r * T), math.exp(-q * T)
+    if american:            # S e^-qT - K <= C - P <= S - K e^-rT
+        return lo + K * dr, (hi + K) / dq
+    return (lo + K * dr) / dq, (hi + K * dr) / dq
+
+
+def largest_overlap(ranges):
+    """Own implementation: the range covered by the most ranges. Coverage is evaluated at every endpoint
+    and at every midpoint between consecutive endpoints. Returns (a, b, count), or None if two separate
+    ranges tie for the most."""
+    if not ranges:
+        return None
+    ends = sorted({x for lo, hi in ranges for x in (lo, hi)})
+    cand = []
+    for i, x in enumerate(ends):
+        cand.append(x)
+        if i + 1 < len(ends):
+            cand.append((x + ends[i + 1]) / 2)
+    cov = [sum(lo <= x <= hi for lo, hi in ranges) for x in cand]
+    best = max(cov)
+    idx = [i for i, c in enumerate(cov) if c == best]
+    if idx[-1] - idx[0] + 1 != len(idx):          # a lower-coverage point between two best groups
+        return None
+    return cand[idx[0]], cand[idx[-1]], best
+
+
+def chain_ranges(chain: pd.DataFrame, S, T, r, q, american, moneyness=0.10, max_rel_spread=0.20) -> list:
+    """(lo, hi, strike) for liquid near-the-money two-sided pairs of one raw chain."""
+    c = chain[chain.cp == "C"].set_index("strike")
+    p = chain[chain.cp == "P"].set_index("strike")
+    out = []
+    for k in c.index.intersection(p.index):
+        cb, ca, pb, pa = c.at[k, "bid"], c.at[k, "ask"], p.at[k, "bid"], p.at[k, "ask"]
+        if not (cb > 0 and pb > 0 and ca >= cb and pa >= pb):
+            continue
+        cm, pm = (cb + ca) / 2, (pb + pa) / 2
+        if (ca - cb) / cm > max_rel_spread or (pa - pb) / pm > max_rel_spread or abs(k / S - 1) > moneyness:
+            continue
+        lo, hi = pair_range(cb, ca, pb, pa, k, T, r, q, american)
+        out.append((lo, hi, float(k)))
+    return out
+
+
+def parity_verdict(row_range, S, others, min_pairs=3, tol_in=None, tol_ch=None):
+    """v1.1 parity rule: FAIL only if this pair cannot meet the largest consistent group of OTHER pairs;
+    WARN if the Gate-1 spot is outside this pair's range; else PASS."""
+    tol_in = 0.01 + 0.0005 * S if tol_in is None else tol_in
+    tol_ch = 0.01 + 0.0002 * S if tol_ch is None else tol_ch
+    lo, hi = row_range
+    g = largest_overlap([(a, b) for a, b, _ in others])
+    if g is not None and g[2] >= min_pairs and (hi < g[0] - tol_ch or lo > g[1] + tol_ch):
+        return "FAIL"
+    if not (lo - tol_in <= S <= hi + tol_in):
+        return "WARN"
+    return "PASS"
+
+
 # ============================================================================ review
 class Recorder:
     def __init__(self):
@@ -499,6 +672,37 @@ def review(run: Path, out: Path, per_category: int = 2, seed: int | None = None)
         rec.cmp("R11", f"chain:{t}|{e}|{root}", d_fwd[key], mine, TOL["fwd_gap_pp"],
                 f"parity-implied spot gap % (D vs Reviewer from raw chain, root {root})")
 
+    # ---------------------------------------------------------------- R17 bid-ask feasible spot range per chain
+    d_out = {(f["ticker"], f["expiry"], f["series"]): f.get("spot_outside_feasible_pct")
+             for f in d_log.get("chain_forwards", [])}
+    fgap = float(ecfg.get("fwd_gap_pct", 0.1))
+    if not any(v is not None for v in d_out.values()):
+        rec.add("R17", "run", "INFO", "D log has no bid-ask feasibility field (checks.py before v1.1); R17 not run")
+    for (t, e, root), g in raw2.groupby(["ticker", "expiry", "root"]):
+        key = (t, e, series_of.get(root, "PM"))
+        if t not in rq or d_out.get(key) is None:
+            continue
+        S = float(g.spot.iloc[0])
+        T = year_frac(e, root, g.retrieval.iloc[0])
+        if T <= 0:
+            continue
+        r_, q_ = rq[t]
+        rng_ = largest_overlap([(a, b) for a, b, _ in chain_ranges(g, S, T, r_, q_, american=(root == t))])
+        dv = d_out[key]
+        if rng_ is None or rng_[2] < 3 or (isinstance(dv, float) and math.isnan(dv)):
+            rec.add("R17", f"chain:{t}|{e}|{root}", "INFO",
+                    f"feasible spot range not comparable (Reviewer group {rng_}, D {dv})", dv, "")
+            continue
+        tol = 0.01 + 0.0002 * S
+        dist = max(rng_[0] - tol - S, S - (rng_[1] + tol), 0.0)
+        mine = 100 * (1.0 if S < rng_[0] else -1.0) * dist / S
+        same_call = (abs(mine) > fgap) == (abs(float(dv)) > fgap)
+        diff = abs(mine - float(dv))
+        rec.add("R17", f"chain:{t}|{e}|{root}", "PASS" if same_call and diff <= TOL["fwd_gap_pp"] else "WARN",
+                f"Gate-1 spot outside the bid-ask feasible range, % (D vs Reviewer; mismatch above {fgap}%)"
+                + ("" if same_call else " - the mismatch decision differs (D uses only usable, non-outlier quotes)"),
+                f"{float(dv):.4f}", f"{mine:.4f}", diff, TOL["fwd_gap_pp"])
+
     # ---------------------------------------------------------------- R12 spot age, R13 spot move
     chains = raw.groupby(["ticker", "expiry"]).first().reset_index()
     chains["age_min"] = (pd.to_datetime(chains.retrieval, utc=True, format="ISO8601")
@@ -522,6 +726,21 @@ def review(run: Path, out: Path, per_category: int = 2, seed: int | None = None)
                     "", f"{mv.abs().max():.4f}%")
         else:
             rec.add("R13", f"run:{t}", "INFO", f"{t}: no before/after spot readings in this run (older fetch_data.py)")
+
+    # ---------------------------------------------------------------- R15 table vs upstream, R16 required outputs
+    up = {"A": A.drop_duplicates("contractSymbol").set_index("contractSymbol"),
+          "B": B.drop_duplicates("id").set_index("id"),
+          "C": C.drop_duplicates("contractSymbol").set_index("contractSymbol"),
+          "D": Dd.drop_duplicates("contractSymbol").set_index("contractSymbol")}
+    bad15 = table_vs_upstream(E, up)
+    rec.add("R15", "run", "PASS" if not bad15 else "FAIL",
+            f"{len(TABLE_SOURCES)} copied columns x {int((E.priced.astype(str).str.lower() == 'true').sum())} priced "
+            f"rows compared with A/B/C/D outputs: {len(bad15)} differences"
+            + (f" (e.g. {'; '.join(bad15[:3])})" if bad15 else ""), 0, len(bad15))
+    bad16 = required_outputs(E, B, C, Dd)
+    rec.add("R16", "run", "PASS" if not bad16 else "FAIL",
+            f"required numerical results present and valid in B, C, D and the decision table: {len(bad16)} problems"
+            + (f" (e.g. {'; '.join(bad16[:3])})" if bad16 else ""), 0, len(bad16))
 
     # ---------------------------------------------------------------- sample
     seed = seed if seed is not None else int(hashlib.sha256(run.name.encode()).hexdigest()[:8], 16)
@@ -590,32 +809,23 @@ def review(run: Path, out: Path, per_category: int = 2, seed: int | None = None)
                     f" | D strike verdict: {'FAIL' if d_strike_fail else 'no strike FAIL'}"
                     + ("" if mine_fail == d_strike_fail else " (D isolates outlier quotes first; look at this row)"),
                     "FAIL" if d_strike_fail else "no FAIL", "FAIL" if mine_fail else "no FAIL")
-        # S7 European parity
-        if not american:
-            other = rawi[(rawi.ticker == rw.ticker) & (rawi.expiry == rw.expiry) & (rawi.root == root)
-                         & (rawi.cp != rw.cp) & (abs(rawi.strike - K) < 1e-9)]
-            dps = str(d.parity_status) if pd.notna(d.parity_status) else "NA"
-            if len(other) and other.bid.iloc[0] > 0 and other.ask.iloc[0] >= other.bid.iloc[0]:
-                o_ = other.iloc[0]
-                cb, ca, pb, pa = (rw.bid, rw.ask, o_.bid, o_.ask) if call else (o_.bid, o_.ask, rw.bid, rw.ask)
-                lo, hi = cb - pa, ca - pb
-                theo = S * math.exp(-q_ * T) - K * math.exp(-r_ * T)
-                tol = 0.01 + 0.0005 * S
-                input_ok = lo - tol <= theo <= hi + tol
-                g = raw2[(raw2.ticker == rw.ticker) & (raw2.expiry == rw.expiry) & (raw2.root == root)]
-                s_hat = parity_spot(g, S, T, r_, q_)
-                chain_ok = None
-                if np.isfinite(s_hat):
-                    theo_c = s_hat * math.exp(-q_ * T) - K * math.exp(-r_ * T)
-                    tc = 0.01 + 0.0002 * S
-                    chain_ok = lo - tc <= theo_c <= hi + tc
-                mine = ("PASS" if input_ok and chain_ok in (True, None) else
-                        "WARN" if (not input_ok and chain_ok) else "FAIL")
-                rec.add("S7", scope, "PASS" if mine == dps else ("INFO" if dps == "NA" else "WARN"),
-                        f"[{cat}] parity band [{lo:.4f}, {hi:.4f}], theory {theo:.4f} (input S), chain-implied "
-                        f"S {s_hat:.2f}: Reviewer {mine}, D {dps}", dps, mine)
-            else:
-                rec.add("S7", scope, "INFO", f"[{cat}] no two-sided raw parity partner; D parity {dps}", dps, "NA")
+        # S7 put-call parity, v1.1 rule (bid-ask feasibility), European equality / American bounds
+        other = rawi[(rawi.ticker == rw.ticker) & (rawi.expiry == rw.expiry) & (rawi.root == root)
+                     & (rawi.cp != rw.cp) & (abs(rawi.strike - K) < 1e-9)]
+        dps = str(d.parity_status) if pd.notna(d.parity_status) else "NA"
+        if len(other) and other.bid.iloc[0] > 0 and other.ask.iloc[0] >= other.bid.iloc[0]:
+            o_ = other.iloc[0]
+            cb, ca, pb, pa = (rw.bid, rw.ask, o_.bid, o_.ask) if call else (o_.bid, o_.ask, rw.bid, rw.ask)
+            rr = pair_range(cb, ca, pb, pa, K, T, r_, q_, american)
+            g = raw2[(raw2.ticker == rw.ticker) & (raw2.expiry == rw.expiry) & (raw2.root == root)]
+            others = [x for x in chain_ranges(g, S, T, r_, q_, american) if abs(x[2] - K) > 1e-9]
+            mine = parity_verdict(rr, S, others)
+            rec.add("S7", scope, "PASS" if mine == dps else ("INFO" if dps == "NA" else "WARN"),
+                    f"[{cat}] {'American bounds' if american else 'European'} parity: bid/ask allow spot "
+                    f"[{rr[0]:.2f}, {rr[1]:.2f}], Gate-1 spot {S:.2f}: Reviewer {mine}, D {dps}"
+                    + ("" if mine == dps or dps == "NA" else " (D uses only usable, non-outlier quotes)"), dps, mine)
+        else:
+            rec.add("S7", scope, "INFO", f"[{cat}] no two-sided raw parity partner; D parity {dps}", dps, "NA")
 
     # ---------------------------------------------------------------- write
     res = pd.DataFrame(rec.rows)
@@ -651,10 +861,12 @@ def review(run: Path, out: Path, per_category: int = 2, seed: int | None = None)
           "Do not accept the run at Gate 2 until it is explained.",
           "- **WARN**: a difference that has a known innocent cause (D's outlier isolation, a stale spot). Look at it.",
           "- **INFO**: context only.",
-          "- PASS shows the pipeline did what it says with the inputs it was given. It does not show the inputs "
-          "(spot, rate, dividend) are right, or that a quote is a fair price.", "",
+          "- PASS shows the pipeline did what it says with the inputs it was given: counts conserved, every "
+          "copied value equal to its source, required results present and valid, and the sampled rows recomputed "
+          "with independent code. It does not show that the inputs (spot, rate, dividend) are right, that a "
+          "quote is tradable, or that a model price is a fair value.", "",
           "## Limitations",
-          "- A sample, not every row. The run-level checks R1-R11 cover all rows.",
+          "- Recalculation (S3-S7) uses a sample; the run-level checks R1-R17 cover all rows.",
           "- Same raw snapshot as the pipeline: the Reviewer cannot detect a wrong Yahoo quote, only a wrong "
           "calculation or a broken handoff.",
           "- S6/S7 use raw neighbours without outlier isolation, so they can differ from D for legitimate reasons."]
@@ -742,6 +954,68 @@ def selftest() -> int:
     fp = "ab" * 32
     t("gate1 fingerprint parsed", gate1_fingerprint(f"- approved_rows.csv sha256: `{fp}`\n") == fp)
     t("gate1 without fingerprint -> None", gate1_fingerprint("- User approved: inputs\n") is None)
+    # ---- v1.1 regression tests: the professor's tampering cases must FAIL
+    def mini():
+        A_ = pd.DataFrame({"contractSymbol": ["X1", "X2"], "bid_num": [1.0, 2.0], "ask_num": [1.2, 2.2],
+                           "strike_num": [100.0, 105.0], "spot_num": [102.0, 102.0]})
+        B_ = pd.DataFrame({"id": ["X1", "X2"], "b_status": ["PRICED", "IV_ONLY"], "iv_mid": [0.2, 0.25],
+                           "vol_used": [0.21, np.nan], "model_price": [1.15, np.nan],
+                           "error_half_spreads": [0.5, np.nan], "early_ex_premium": [0.0, np.nan]})
+        C_ = pd.DataFrame({"contractSymbol": ["X1", "X2"], "iv_status": ["IV_SOLVED", "IV_SOLVED"],
+                           "iv_mid": [0.2, 0.25], "loo_status": ["LOO_INSIDE", "LOO_EDGE"],
+                           "loo_vol": [0.21, np.nan], "model_price_per_share": [1.12, np.nan],
+                           "model_err_in_half_spreads": [0.3, np.nan], "forward_check": ["OK", "OK"]})
+        D_ = pd.DataFrame({"contractSymbol": ["X1", "X2"], "overall_result": ["PASS", "WARN"],
+                           "failed_checks": [np.nan, np.nan], "warned_checks": [np.nan, "parity"]})
+        E_ = pd.DataFrame({"id": ["X1", "X2"], "priced": [True, True], "category": ["CONSISTENT", "UNTESTED"],
+                           "crr_model_price": [1.15, np.nan], "crr_iv_mid": [0.2, 0.25], "crr_err_hs": [0.5, np.nan],
+                           "b_status": ["PRICED", "IV_ONLY"], "early_ex_premium": [0.0, np.nan],
+                           "bs_model_price": [1.12, np.nan], "bs_iv_mid": [0.2, 0.25], "bs_err_hs": [0.3, np.nan],
+                           "c_loo_status": ["LOO_INSIDE", "LOO_EDGE"], "c_forward_check": ["OK", "OK"],
+                           "d_overall": ["PASS", "WARN"], "d_failed_checks": [np.nan, np.nan],
+                           "d_warned_checks": [np.nan, "parity"], "bid": [1.0, 2.0], "ask": [1.2, 2.2],
+                           "strike": [100.0, 105.0], "spot": [102.0, 102.0]})
+        return A_, B_, C_, D_, E_
+    def r15(A_, B_, C_, D_, E_):
+        return table_vs_upstream(E_, {"A": A_.set_index("contractSymbol"), "B": B_.set_index("id"),
+                                      "C": C_.set_index("contractSymbol"), "D": D_.set_index("contractSymbol")})
+    A_, B_, C_, D_, E_ = mini()
+    t("R15/R16 clean mini run: no problems", not r15(A_, B_, C_, D_, E_) and not required_outputs(E_, B_, C_, D_))
+    A_, B_, C_, D_, E_ = mini(); E_["crr_model_price"] = -E_["crr_model_price"]; E_["bs_model_price"] *= -1
+    t("REGRESSION: negative model prices in the decision table -> R15 and R16 FAIL",
+      bool(r15(A_, B_, C_, D_, E_)) and bool(required_outputs(E_, B_, C_, D_)))
+    A_, B_, C_, D_, E_ = mini(); E_.loc[0, "crr_model_price"] = 9.99
+    t("REGRESSION: a table price that differs from B -> R15 FAIL", bool(r15(A_, B_, C_, D_, E_)))
+    A_, B_, C_, D_, E_ = mini(); E_.loc[0, "d_overall"] = "PASS"; D_.loc[0, "overall_result"] = "FAIL"
+    t("REGRESSION: a D verdict changed in the table -> R15 FAIL", bool(r15(A_, B_, C_, D_, E_)))
+    A_, B_, C_, D_, E_ = mini(); B_.loc[0, "model_price"] = np.nan; E_.loc[0, "crr_model_price"] = np.nan
+    t("REGRESSION: PRICED row with its CRR price missing (B and table) -> R16 FAIL",
+      bool(required_outputs(E_, B_, C_, D_)))
+    A_, B_, C_, D_, E_ = mini(); C_.loc[0, "model_price_per_share"] = np.nan; E_.loc[0, "bs_model_price"] = np.nan
+    t("REGRESSION: tested BS row with its price missing -> R16 FAIL", bool(required_outputs(E_, B_, C_, D_)))
+    A_, B_, C_, D_, E_ = mini(); B_.loc[0, "iv_mid"] = 0.0; E_.loc[0, "crr_iv_mid"] = 0.0
+    t("REGRESSION: zero implied vol on a PRICED row -> R16 FAIL", bool(required_outputs(E_, B_, C_, D_)))
+    A_, B_, C_, D_, E_ = mini(); B_["half_spread"] = [0.0, 0.05]
+    B_.loc[0, "error_half_spreads"] = float("inf"); E_.loc[0, "crr_err_hs"] = float("inf")
+    t("zero-width quote (bid = ask): infinite half-spread error accepted",
+      not r15(A_, B_, C_, D_, E_) and not required_outputs(E_, B_, C_, D_))
+    A_, B_, C_, D_, E_ = mini(); B_["half_spread"] = [0.1, 0.05]; B_.loc[0, "error_half_spreads"] = float("inf")
+    t("REGRESSION: infinite error with a non-zero spread -> R16 FAIL", bool(required_outputs(E_, B_, C_, D_)))
+    A_, B_, C_, D_, E_ = mini(); B_ = B_.iloc[:1]
+    t("REGRESSION: a priced row missing from B -> R15 FAIL", bool(r15(A_, B_, C_, D_, E_)))
+    # ---- v1.1 parity rule (own implementation)
+    t("largest overlap: common range found", largest_overlap([(1, 3), (2, 4), (2.5, 5)])[:3] == (2.5, 3, 3))
+    t("largest overlap: two equal separate groups -> None", largest_overlap([(1, 2), (3, 4)]) is None)
+    oth = [(99.0, 101.0, 1.0), (99.5, 101.5, 2.0), (99.8, 100.6, 3.0)]
+    t("parity: mid off but bid/ask band meets the others -> not FAIL",
+      parity_verdict((100.4, 102.0), 100.5, oth) == "PASS")
+    t("parity: band disjoint from the others -> FAIL", parity_verdict((103.0, 104.0), 100.0, oth) == "FAIL")
+    t("parity: Gate-1 spot outside the band, others agree -> WARN (input diagnostic)",
+      parity_verdict((100.2, 100.5), 100.0, oth, tol_in=0.01) == "WARN")
+    rngA = pair_range(5.0, 5.2, 6.0, 6.2, 100.0, 0.5, 0.05, 0.0, american=True)
+    rngE = pair_range(5.0, 5.2, 6.0, 6.2, 100.0, 0.5, 0.05, 0.0, american=False)
+    t("American parity range contains the European one (early exercise allowed)",
+      rngA[0] <= rngE[0] + 1e-12 and rngA[1] >= rngE[1] - 1e-12)
     n_ok = sum(x for _, x in ok)
     print(f"\n{n_ok}/{len(ok)} tests passed")
     return 0 if n_ok == len(ok) else 1

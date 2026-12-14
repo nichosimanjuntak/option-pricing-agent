@@ -32,12 +32,15 @@ Checks per approved row (same ticker, expiry, series, option type)
                    general weights for uneven strikes):
                    V(K2) <= w V(K1) + (1-w) V(K3),  w = (K3-K2)/(K3-K1)
     C4 PARITY      European: C - P = Se^-qT - Ke^-rT
-                     (a) with the Gate-1 inputs S, r, q
-                     (b) with a chain-implied forward (median over liquid
-                         near-the-money pairs), which is robust to the q proxy
-                         and to spot timing
-                   American: Se^-qT - K <= C - P <= S - Ke^-rT, tested with
-                     the Gate-1 spot and with a chain-implied spot
+                   American: Se^-qT - K <= C - P <= S - Ke^-rT
+                   Bid-ask feasibility (v1.1): each call/put pair gives the
+                   range of spots for which SOME prices inside its bid/ask
+                   satisfy parity. FAIL only if a pair's range cannot meet the
+                   range shared by the largest consistent group of other
+                   liquid pairs in the chain (an executable box spread).
+                   The Gate-1 spot outside the pair's range is a WARN
+                   (input/timing diagnostic). Mid-implied forwards are reported
+                   as diagnostics only and never produce a FAIL.
 
 Outlier isolation (before C2/C3)
     In each strike chain the quote involved in the most executable
@@ -86,7 +89,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.1.0"
 
 REQUIRED_COLS = [
     "contractSymbol", "ticker", "expiry", "option_type", "series",
@@ -390,126 +393,170 @@ def find_outliers(side: pd.DataFrame, cfg: Config) -> set:
 # --------------------------------------------------------------------------
 # C4 parity
 # --------------------------------------------------------------------------
-def chain_forwards(ref: pd.DataFrame, cfg: Config) -> pd.DataFrame:
-    """Chain-implied PV of forward, PVF = C - P + K e^-rT, median over liquid
-    near-the-money pairs, per chain. For American chains this is the European
-    approximation (early-exercise premia of near-the-money short-dated pairs
-    are small), used only to estimate the spot the quotes were struck at."""
+def pair_spot_interval(c_bid, c_ask, p_bid, p_ask, K, Dr, Dq, style):
+    """Range of spot values S for which SOME prices inside the call and put
+    bid-ask spreads satisfy put-call parity at strike K (bid-ask feasibility).
+      European: C - P = S e^-qT - K e^-rT
+                -> S in [(lo + K Dr)/Dq, (hi + K Dr)/Dq]
+      American: S e^-qT - K <= C - P <= S - K e^-rT   (early exercise allowed)
+                -> S in [lo + K Dr, (hi + K)/Dq]
+    with lo = C_bid - P_ask and hi = C_ask - P_bid."""
+    lo, hi = c_bid - p_ask, c_ask - p_bid
+    if style == "european":
+        return (lo + K * Dr) / Dq, (hi + K * Dr) / Dq
+    return lo + K * Dr, (hi + K) / Dq
+
+
+def consensus(intervals):
+    """intervals: list of (lo, hi, strike). Returns the spot range shared by
+    the largest number of pairs: (a, b, n_agree, n_total), or None if there is
+    no unique largest group (two separate groups of the same size).
+    1-D Helly: a group of intervals has a common point iff it has a common
+    range, so every pair in the group is mutually consistent at its bid/ask."""
+    n = len(intervals)
+    if n == 0:
+        return None
+    ev = sorted([(lo, 0) for lo, hi, _ in intervals] +
+                [(hi, 1) for lo, hi, _ in intervals])   # opens before closes
+    best, cur, segs, start = 0, 0, [], None
+    for x, kind in ev:
+        if kind == 0:
+            cur += 1
+            if cur > best:
+                best, segs, start = cur, [], x
+            elif cur == best:
+                start = x
+        else:
+            if cur == best and start is not None:
+                segs.append((start, x))
+                start = None
+            cur -= 1
+    if not segs:
+        return None
+    if len(segs) > 1 and segs[-1][0] - segs[0][1] > 1e-9:
+        return None                   # two separate equally large groups
+    return segs[0][0], segs[-1][1], best, n
+
+
+def chain_pairs(ref: pd.DataFrame, cfg: Config) -> dict:
+    """Per chain: list of (S_lo, S_hi, strike) bid-ask-feasible spot ranges
+    from liquid near-the-money call/put pairs, plus the mid-implied spots
+    (diagnostic only)."""
     calls = ref[ref["option_type"] == "call"]
     puts = ref[ref["option_type"] == "put"]
     m = calls.merge(puts, on=CHAIN_KEY + ["strike_num"], suffixes=("_c", "_p"))
+    out = {}
     if m.empty:
-        return pd.DataFrame(columns=CHAIN_KEY + ["pvf_hat", "pvf_n",
-                                                "s_implied", "s_file"])
+        return out
     S = m["spot_num_c"]
     rs_c = (m["ask_num_c"] - m["bid_num_c"]) / m["mid_chk_c"]
     rs_p = (m["ask_num_p"] - m["bid_num_p"]) / m["mid_chk_p"]
     keep = ((m["strike_num"] / S - 1).abs() <= cfg.fwd_moneyness) & \
            (rs_c <= cfg.fwd_max_rel_spread) & (rs_p <= cfg.fwd_max_rel_spread)
-    m = m[keep].copy()
-    m["pvf"] = m["mid_chk_c"] - m["mid_chk_p"] + m["strike_num"] * m["disc_r_c"]
-    m["s_impl"] = m["pvf"] / m["disc_q_c"]
-    out = (m.groupby(CHAIN_KEY)
-             .agg(pvf_hat=("pvf", "median"), pvf_n=("pvf", "size"),
-                  s_implied=("s_impl", "median"), s_file=("spot_num_c", "first"))
-             .reset_index())
-    out = out[out["pvf_n"] >= cfg.fwd_min_pairs]
+    m = m[keep]
+    for key, g in m.groupby(CHAIN_KEY):
+        iv, mids = [], []
+        for r in g.itertuples(index=False):
+            lo, hi = pair_spot_interval(r.bid_num_c, r.ask_num_c, r.bid_num_p,
+                                        r.ask_num_p, r.strike_num, r.disc_r_c,
+                                        r.disc_q_c, r.exercise_style_c)
+            iv.append((lo, hi, r.strike_num))
+            mids.append((r.mid_chk_c - r.mid_chk_p + r.strike_num * r.disc_r_c)
+                        / r.disc_q_c)
+        out[key] = dict(intervals=iv, s_mid=float(np.median(mids)),
+                        s_file=float(g["spot_num_c"].iloc[0]),
+                        style=g["exercise_style_c"].iloc[0])
     return out
 
 
-def check_parity(row, partner, pvf_hat, cfg: Config):
-    """Returns dict of parity results for one approved row."""
+def chain_feasibility(pairs: dict, cfg: Config) -> list:
+    """Per-chain diagnostic for Agent E: is the Gate-1 spot inside the spot
+    range that the largest consistent group of pairs allows?"""
+    rows = []
+    for key, d in pairs.items():
+        cons = consensus(d["intervals"])
+        S = d["s_file"]
+        rec = {**dict(zip(CHAIN_KEY, key)), "pairs": len(d["intervals"]),
+               "parity_basis": ("European equality" if d["style"] == "european"
+                                else "American bounds (early exercise allowed)"),
+               "spot_file": S, "spot_implied": d["s_mid"],
+               "spot_gap_pct": 100 * (d["s_mid"] / S - 1),   # mid-based, diagnostic
+               "feasible_lo": np.nan, "feasible_hi": np.nan, "n_agree": 0,
+               "spot_outside_feasible_pct": np.nan}
+        if cons is not None and cons[2] >= cfg.fwd_min_pairs:
+            a, b, k, n = cons
+            tol = cfg.tol_chain(S)
+            dist = max(a - tol - S, S - (b + tol), 0.0)
+            sign = 1.0 if S < a else -1.0
+            rec.update(feasible_lo=a, feasible_hi=b, n_agree=k,
+                       spot_outside_feasible_pct=100 * sign * dist / S)
+        rows.append(rec)
+    return rows
+
+
+def check_parity(row, partner, pairs_chain, cfg: Config):
+    """Parity for one approved row, judged by bid-ask feasibility.
+    FAIL  only if this pair's bid-ask spot range cannot meet the range shared
+          by the largest consistent group of OTHER pairs in the chain: then a
+          box spread against one of those pairs is executable at bid/ask.
+    WARN  the Gate-1 spot lies outside this pair's feasible range (input or
+          timing diagnostic, not a quote problem), or no consistent group
+          exists to attribute an inconsistency to this pair.
+    PASS  feasible with the other pairs and with the Gate-1 spot."""
     res = dict(parity_status="NA", parity_partner="", parity_theory=np.nan,
                parity_band_lo=np.nan, parity_band_hi=np.nan,
                parity_resid_mid=np.nan, parity_chain_resid_mid=np.nan,
-               parity_evidence="")
+               parity_s_lo=np.nan, parity_s_hi=np.nan, parity_evidence="")
     if partner is None:
         res["parity_evidence"] = "no same-strike partner in the usable rows"
         return res
-
     c, p = (row, partner) if row.option_type == "call" else (partner, row)
     S, K = row.spot_num, row.strike_num
     Dr, Dq = row.disc_r, row.disc_q
-    lo = c.bid_num - p.ask_num          # cheapest you can sell C-P for
-    hi = c.ask_num - p.bid_num          # dearest you can buy C-P for
+    lo, hi = c.bid_num - p.ask_num, c.ask_num - p.bid_num
     mid = c.mid_chk - p.mid_chk
-    res.update(parity_partner=partner.contractSymbol,
-               parity_band_lo=lo, parity_band_hi=hi)
-    tol = cfg.tol(S)
-
+    s_lo, s_hi = pair_spot_interval(c.bid_num, c.ask_num, p.bid_num, p.ask_num,
+                                    K, Dr, Dq, row.exercise_style)
     if row.exercise_style == "european":
         theo = S * Dq - K * Dr
-        res["parity_theory"] = theo
-        res["parity_resid_mid"] = mid - theo
-        input_ok = bool((lo - tol) <= theo <= (hi + tol))
-        if pvf_hat is not None and math.isfinite(pvf_hat):
-            theo_c = pvf_hat - K * Dr
-            res["parity_chain_resid_mid"] = mid - theo_c
-            tc = cfg.tol_chain(S)
-            chain_ok = bool((lo - tc) <= theo_c <= (hi + tc))
-        else:
-            chain_ok = None
+    else:
+        theo = 0.5 * ((S * Dq - K) + (S - K * Dr))
+    res.update(parity_partner=partner.contractSymbol, parity_band_lo=lo,
+               parity_band_hi=hi, parity_theory=theo, parity_resid_mid=mid - theo,
+               parity_s_lo=s_lo, parity_s_hi=s_hi)
+    tol_in = cfg.tol(S)
+    tol_ch = cfg.tol_chain(S)
+    band = f"[{fnum(s_lo, 2)}, {fnum(s_hi, 2)}]"
 
-        if input_ok and chain_ok in (True, None):
-            res["parity_status"] = "PASS"
-            res["parity_evidence"] = (f"C-P band [{fnum(lo)}, {fnum(hi)}] holds "
-                                      f"Se^-qT-Ke^-rT={fnum(theo)}")
-        elif chain_ok is False:
+    cons = None
+    if pairs_chain:
+        others = [t for t in pairs_chain["intervals"] if t[2] != K]
+        cons = consensus(others)
+        if cons is not None and cons[2] < cfg.fwd_min_pairs:
+            cons = None
+    if cons is not None:
+        a, b, k, n = cons
+        res["parity_chain_resid_mid"] = (mid + K * Dr) / Dq - 0.5 * (a + b) \
+            if row.exercise_style == "european" else np.nan
+        if s_hi < a - tol_ch or s_lo > b + tol_ch:
             res["parity_status"] = "FAIL"
-            res["parity_evidence"] = (f"C-P band [{fnum(lo)}, {fnum(hi)}] "
-                                      f"inconsistent with chain forward "
-                                      f"(theory {fnum(pvf_hat - K * Dr)}, "
-                                      f"tol {fnum(cfg.tol_chain(S))})")
-        elif chain_ok is True:     # input fails, chain passes
-            res["parity_status"] = "WARN"
-            res["parity_evidence"] = (f"fails with Gate-1 S/r/q (theory "
-                                      f"{fnum(theo)}, band [{fnum(lo)}, "
-                                      f"{fnum(hi)}]) but passes vs chain "
-                                      f"forward: suspect inputs, not quote")
-        else:                      # input fails, no chain forward
-            res["parity_status"] = "FAIL"
-            res["parity_evidence"] = (f"C-P band [{fnum(lo)}, {fnum(hi)}] "
-                                      f"excludes theory {fnum(theo)} "
-                                      f"(tol {fnum(tol)}); no chain forward "
-                                      f"available to separate input error")
-    else:  # American inequality (continuous dividend yield)
-        def amer(Sx, t):
-            lb_, ub_ = Sx * Dq - K, Sx - K * Dr
-            if hi < lb_ - t:
-                return "FAIL", lb_, ub_, f"C-P ask {fnum(hi)} < Se^-qT-K {fnum(lb_)}"
-            if lo > ub_ + t:
-                return "FAIL", lb_, ub_, f"C-P bid {fnum(lo)} > S-Ke^-rT {fnum(ub_)}"
-            tm_ = t + cfg.mid_spread_frac * 0.5 * (hi - lo)
-            if not (lb_ - tm_ <= mid <= ub_ + tm_):
-                return "WARN", lb_, ub_, (f"C-P mid {fnum(mid)} outside "
-                                          f"[{fnum(lb_)}, {fnum(ub_)}], not executable")
-            return "PASS", lb_, ub_, (f"{fnum(lb_)} <= C-P <= {fnum(ub_)} "
-                                      f"(band [{fnum(lo)}, {fnum(hi)}])")
-        st_in, lb, ub, ev_in = amer(S, tol)
-        res["parity_theory"] = 0.5 * (lb + ub)
-        res["parity_resid_mid"] = mid - res["parity_theory"]
-        if pvf_hat is not None and math.isfinite(pvf_hat):
-            S_hat = pvf_hat / Dq
-            st_ch, lbc, ubc, ev_ch = amer(S_hat, cfg.tol_chain(S))
-            res["parity_chain_resid_mid"] = mid - 0.5 * (lbc + ubc)
-        else:
-            st_ch, ev_ch = None, ""
-        if st_in == "PASS" or (st_in == "WARN" and st_ch in ("PASS", "WARN", None)):
-            res["parity_status"], res["parity_evidence"] = st_in, ev_in
-        elif st_ch == "FAIL":
-            res["parity_status"] = "FAIL"
-            res["parity_evidence"] = (ev_ch + f" with chain-implied spot "
-                                      f"{fnum(S_hat, 2)} (tol "
-                                      f"{fnum(cfg.tol_chain(S))})")
-        elif st_ch in ("PASS", "WARN"):
-            res["parity_status"] = "WARN"
-            res["parity_evidence"] = (f"fails with Gate-1 spot {fnum(S, 2)} "
-                                      f"({ev_in}) but passes with chain-"
-                                      f"implied spot {fnum(S_hat, 2)}: "
-                                      f"suspect spot/q input, not quote")
-        else:
-            res["parity_status"] = "FAIL"
-            res["parity_evidence"] = ev_in + f" (tol {fnum(tol)}); no chain spot"
+            res["parity_evidence"] = (
+                f"bid/ask allow spot {band} only; {k} of {n} other pairs agree "
+                f"on [{fnum(a, 2)}, {fnum(b, 2)}] (tol {fnum(tol_ch)}): a box "
+                f"spread with one of them is executable at bid/ask")
+            return res
+    if not (s_lo - tol_in <= S <= s_hi + tol_in):
+        res["parity_status"] = "WARN"
+        res["parity_evidence"] = (
+            f"Gate-1 spot {fnum(S, 2)} outside the range {band} this pair's "
+            f"bid/ask allow: input/timing diagnostic, not a quote failure"
+            + ("" if cons is not None else "; no consistent group of other "
+               "pairs to test the quote itself"))
+        return res
+    res["parity_status"] = "PASS"
+    res["parity_evidence"] = (f"bid/ask allow spot {band}, contains Gate-1 spot "
+                              f"{fnum(S, 2)}" + ("" if cons is None else
+                              f" and meets the range of {cons[2]} other pairs"))
     return res
 
 
@@ -561,15 +608,8 @@ def run_checks(approved: pd.DataFrame, clean: pd.DataFrame, cfg: Config):
     clean_sides = {k: g[~g["contractSymbol"].isin(outliers)]
                      .reset_index(drop=True) for k, g in sides.items()}
 
-    fwd = chain_forwards(clean[~clean["contractSymbol"].isin(outliers)], cfg)
-    fwd_map = {tuple(r[c] for c in CHAIN_KEY): float(r["pvf_hat"])
-               for _, r in fwd.iterrows()}
-    log["chain_forwards"] = [
-        {**{c: r[c] for c in CHAIN_KEY}, "pvf_hat": float(r["pvf_hat"]),
-         "pairs": int(r["pvf_n"]), "spot_implied": float(r["s_implied"]),
-         "spot_file": float(r["s_file"]),
-         "spot_gap_pct": 100 * float(r["s_implied"] / r["s_file"] - 1)}
-        for _, r in fwd.iterrows()]
+    pairs = chain_pairs(clean[~clean["contractSymbol"].isin(outliers)], cfg)
+    log["chain_forwards"] = chain_feasibility(pairs, cfg)
 
     out_rows = []
     for row in approved.itertuples(index=False):
@@ -667,14 +707,14 @@ def run_checks(approved: pd.DataFrame, clean: pd.DataFrame, cfg: Config):
             hit = oside[oside["strike_num"] == row.strike_num]
             if len(hit):
                 partner = hit.iloc[0]
-        pvf = fwd_map.get((row.ticker, row.expiry, row.series))
+        pch = pairs.get((row.ticker, row.expiry, row.series))
         if partner is not None and partner.contractSymbol in outliers:
-            rec.update(check_parity(row, None, pvf, cfg))
+            rec.update(check_parity(row, None, pch, cfg))
             rec["parity_partner"] = partner.contractSymbol
             rec["parity_evidence"] = ("partner quote is an outlier in its own "
                                       "strike chain; parity not judged")
         else:
-            rec.update(check_parity(row, partner, pvf, cfg))
+            rec.update(check_parity(row, partner, pch, cfg))
         if is_outlier:
             # make sure the outlier verdict is visible even if the checks
             # against cleaned neighbours happen to fall inside tolerance
@@ -760,13 +800,21 @@ def write_summary(res: pd.DataFrame, log: dict, cfg: Config, path: Path,
 
     cf = pd.DataFrame(log.get("chain_forwards", []))
     if len(cf):
-        g = cf.groupby("ticker")["spot_gap_pct"]
-        L += ["## Spot implied by put-call parity vs file spot",
-              "_Median over liquid near-the-money pairs per chain. A steady gap "
-              "means the spot (or q) input is off relative to the option "
-              "quotes, not that quotes are bad._", "```",
-              pd.DataFrame({"chains": g.size(), "median_gap_pct": g.median(),
-                            "min_gap_pct": g.min(), "max_gap_pct": g.max()})
+        g = cf.groupby("ticker")
+        L += ["## Gate-1 spot vs the spot range the quotes allow",
+              "_Per chain, the spot range shared by the largest group of "
+              "liquid near-the-money call/put pairs at their bid/ask (European "
+              "parity equality; American parity bounds, which allow early "
+              "exercise). `outside_pct` is how far the Gate-1 spot lies outside "
+              "that range (0 = inside). `mid_gap_pct` is the mid-implied spot "
+              "gap, shown as a diagnostic only. A steady outside gap means the "
+              "spot (or q) input does not match the quotes; it is not a quote "
+              "failure._", "```",
+              pd.DataFrame({"chains": g.size(),
+                            "chains_outside": g["spot_outside_feasible_pct"]
+                                .apply(lambda x: int((x.abs() > 0).sum())),
+                            "median_outside_pct": g["spot_outside_feasible_pct"].median(),
+                            "median_mid_gap_pct": g["spot_gap_pct"].median()})
                 .round(3).to_string(), "```", ""]
 
     nt = res[res["parity_status"] == "NA"]
@@ -790,8 +838,11 @@ def write_summary(res: pd.DataFrame, log: dict, cfg: Config, path: Path,
           "row should not be trusted without review.",
           "- WARN: mid prices break the rule (by more than "
           f"{cfg.mid_spread_frac} x the row's spread) but bid/ask does not, or "
-          "European parity fails only with the Gate-1 S/r/q (passes against "
-          "the chain-implied forward). Usable, but mention in limitations.",
+          "the Gate-1 spot lies outside the range this pair's bid/ask allow "
+          "(an input/timing diagnostic, not a quote failure). Parity is a FAIL "
+          "only when the pair's bid/ask band cannot meet the band shared by "
+          "the largest consistent group of other pairs (an executable box "
+          "spread). Usable, but mention in limitations.",
           "- PASS: every check that could be run passed. It shows the quote "
           "is arbitrage-consistent with its neighbours, not that a model "
           "price is right.",
@@ -805,12 +856,13 @@ def write_summary(res: pd.DataFrame, log: dict, cfg: Config, path: Path,
           "- Tolerances: "
           f"{cfg.tol_abs} + {cfg.tol_rel_spot}*S for bounds and input parity, "
           f"{cfg.tol_abs} for strike checks, {cfg.tol_abs} + "
-          f"{cfg.tol_chain_rel_spot}*S for chain-forward parity; mid-only "
+          f"{cfg.tol_chain_rel_spot}*S for the parity consistency test; mid-only "
           f"breaches must exceed {cfg.mid_spread_frac} x the row's spread "
           f"to WARN.",
-          "- For American chains the chain-implied spot uses the European "
-          "parity approximation, so marginal American parity FAILs (a few "
-          "tenths beyond the bound) are weak evidence.",
+          "- American parity is tested only through its bounds "
+          "(Se^-qT - K <= C - P <= S - Ke^-rT), so early exercise never "
+          "produces a FAIL or a spot mismatch; the test is weaker for "
+          "American chains than for European ones.",
           "- Bounds rarely fail here because Agent A already held back "
           "BELOW_LOWER_BOUND and CROSSED_QUOTE rows; D re-checks them "
           "independently.",
@@ -1123,8 +1175,9 @@ def test_american_stale_spot():
     r, log = run_checks(otm(stale), stale, Config())
     vc = r.parity_status.value_counts().to_dict()
     gap = log["chain_forwards"][0]["spot_gap_pct"]
-    check("stale American spot -> parity WARN not FAIL", vc.get("FAIL", 0) == 0
-          and vc.get("WARN", 0) > 0, str(vc))
+    # within the American parity bounds a 0.24% stale spot can be feasible,
+    # so PASS or WARN are both acceptable; it must never be a FAIL
+    check("stale American spot -> parity not FAIL", vc.get("FAIL", 0) == 0, str(vc))
     check("implied spot recovers the true spot (gap ~ -0.24%)",
           abs(gap + 0.2423) < 0.05, f"gap {gap:.3f}%")
 
@@ -1138,11 +1191,71 @@ def test_missing_partner():
           (far.parity_status == "NA").all() and (far.overall_result != "NOT_TESTED").all())
 
 
+def test_mid_forward_not_arbitrage():
+    # Professor's case: mids imply different forwards, but every pair's
+    # bid-ask band still contains one common spot -> no parity FAIL.
+    c = make_chain("european")
+    near = (c.strike_num / S0 - 1).abs() <= 0.10
+    w = {}
+    for K, g in c[near].groupby("strike_num"):
+        w[K] = float((g.ask_num - g.bid_num).sum() / 2)   # h_call + h_put
+    target = min(w, key=lambda k: abs(k - S0 * 1.01))
+    for K, wk in w.items():
+        shift = (-0.9 if K == target else 0.9) * wk
+        m = (c.strike_num == K) & (c.option_type == "call")
+        c.loc[m, ["bid_num", "ask_num"]] += shift
+    c["mid"] = (c.bid_num + c.ask_num) / 2
+    r, log = run_checks(otm(c), c, Config())
+    row = r[(r.strike == target) & (r.option_type == "call")]
+    check("mid-implied forward differs, bid/ask consistent -> no parity FAIL",
+          (r.parity_status != "FAIL").all() and len(row) == 1,
+          str(r.parity_status.value_counts().to_dict()))
+
+
+def test_mid_forward_real_box():
+    # Same chain, but the target pair is moved 3 widths away: its bid/ask band
+    # no longer meets the others -> executable box spread -> parity FAIL.
+    c = make_chain("european")
+    target = c.loc[(c.strike_num - S0 * 1.01).abs().idxmin(), "strike_num"]
+    g = c[c.strike_num == target]
+    wk = float((g.ask_num - g.bid_num).sum() / 2)
+    m = (c.strike_num == target) & (c.option_type == "call")
+    c.loc[m, ["bid_num", "ask_num"]] -= 3 * wk
+    c["mid"] = (c.bid_num + c.ask_num) / 2
+    r, _ = run_checks(otm(c), c, Config())
+    row = r[(r.strike == target) & (r.option_type == "call")]
+    check("bid/ask band disjoint from the other pairs -> parity FAIL",
+          len(row) == 1 and row.parity_status.iloc[0] == "FAIL",
+          str(row.parity_status.tolist()))
+
+
+def test_american_early_exercise():
+    # Correct inputs on an American chain: early-exercise premia move the
+    # European mid-implied spot, but the spot stays inside the bid-ask
+    # feasible range of the American bounds -> no input mismatch, no FAIL.
+    c = make_chain("american", S=700.0, step=5.0)
+    c = c.assign(risk_free_rate=0.08)          # large early-exercise premia
+    c2 = []
+    for row in c.itertuples(index=False):
+        v = smile(row.strike_num, 700.0)
+        px = crr_american(700.0, row.strike_num, T, 0.08, Q, v, row.option_type)
+        half = max(0.005, 0.01 * px)
+        d = row._asdict(); d["bid_num"] = max(round(px - half, 2), 0.0)
+        d["ask_num"] = round(px + half, 2); c2.append(d)
+    c = pd.DataFrame(c2)
+    r, log = run_checks(otm(c), c, Config())
+    f = log["chain_forwards"][0]
+    check("American early exercise: spot inside feasible range (no mismatch)",
+          f["spot_outside_feasible_pct"] == 0 and (r.parity_status != "FAIL").all(),
+          f"{f['spot_outside_feasible_pct']}, mid gap {f['spot_gap_pct']:.3f}%")
+
+
 def run_all():
     _results.clear()
     for t in (test_clean_european, test_clean_american, test_violations,
               test_parity_assumption, test_american_stale_spot,
-              test_missing_partner):
+              test_missing_partner, test_mid_forward_not_arbitrage,
+              test_mid_forward_real_box, test_american_early_exercise):
         t()
     n_ok = sum(ok for _, ok in _results)
     print(f"\n{n_ok}/{len(_results)} tests passed")

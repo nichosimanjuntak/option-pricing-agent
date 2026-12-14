@@ -24,7 +24,7 @@ Held-back rows are `HELD_BACK`, with A's hold reason and a next action. For pric
 | # | Category | Rule |
 |---|---|---|
 | 1 | QUOTE_ARBITRAGE | D `overall_result` is FAIL |
-| 2 | INPUT_FORWARD_MISMATCH | the chain's parity-implied spot differs from the file spot by more than 0.10% (D); where D has no estimate, C's ATM IV gap or B's put/call gap, else the ticker median |
+| 2 | INPUT_FORWARD_MISMATCH | the Gate-1 spot lies more than 0.10% outside the spot range the chain's quotes allow at bid/ask (D; American chains use the parity bounds, so early exercise cannot trigger it); where D has no range, C's ATM IV gap for European chains only, else the ticker median |
 | 3 | MODELS_DISAGREE_WITH_QUOTE | B is off and C is off |
 | 4 | ONE_MODEL_FLAG | exactly one of B and C is off |
 | 5 | UNTESTED | B or C had no neighbour-strike test (IV_ONLY, LOO_EDGE, LOO_SPARSE, LOO_BOUNDARY, LOO_NA) |

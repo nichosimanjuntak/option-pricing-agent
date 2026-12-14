@@ -1,6 +1,6 @@
 ---
 name: option_pricing
-version: 1.0.0
+version: 1.1.0
 author: Nicholas Bungaran Martua
 description: |
   6-role pipeline that validates public option chains, prices them with CRR and Black-Scholes, checks no-arbitrage independently, reconciles and reviews, with two human gates.
@@ -155,7 +155,9 @@ If `Integrity: FAILED` or the Reviewer has a FAIL, the first plain-words bullet 
 **In plain words** (8 to 12 bullets): **Overall result** (how the priced options split into the verdict groups,
 each in one plain sentence); **Where the disagreements are** (the pattern, e.g. far from today's price and expiring
 within days); **Per ticker** (one behaved differently? likely reason); **Do the two models agree with each other**;
-**Rule-breaking prices** (how many; real problem or stale quote); **Reviewer's view** (each WARN in one line);
+**Rule-breaking prices** (how many; these break a no-arbitrage rule at their own bid/ask, which can be a stale or
+unsynchronised quote, not proof of a tradable arbitrage); **Reviewer's view** (the verdict, what a PASS does and does
+not show: the pipeline did what it says with its inputs, not that the inputs or quotes are right; each WARN in one line);
 **Most likely cause and best fix**; **What this is for** (which quotes can be trusted, never what to buy or sell);
 **What you are deciding now** (which groups to keep, with a suggestion and its reason).
 

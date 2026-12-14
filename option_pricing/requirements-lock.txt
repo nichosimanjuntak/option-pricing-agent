@@ -1,0 +1,7 @@
+# Exact versions of the environment that produced the example runs (WorkSwarm on macOS, Python 3.12.4).
+# Use these to reproduce the Gate 1 fingerprints in README.md: the CSV number formatting of
+# approved_rows.csv depends on the pandas version.
+# Also checked to reproduce the 11 Dec fingerprint: pandas 2.2.3 (prelim reviewer) and pandas 3.0.5 + numpy 2.5.3.
+pandas==3.1.1
+numpy==2.2.6
+yfinance==0.2.66   # step 0 (fetch_data.py) only

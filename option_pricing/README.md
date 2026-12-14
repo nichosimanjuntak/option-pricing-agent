@@ -11,7 +11,7 @@ equity/ETF tickers (American) and `^SPX`, `^GSPC`, `^XSP`, `^NDX`, `^RUT` (Europ
 
 **Required software/model access and tested versions:**
 JiuwenSwarm / WorkSwarm with team skills (Cluster mode) and an agent that can read and write files and run shell
-commands. Python 3.12, pandas 3.x, numpy 2.x (no scipy). `yfinance` for step 0 only. Tested on SPY / ^SPX; the scripts'
+commands. Python 3.12, pandas and numpy (no scipy); exact tested versions in `requirements-lock.txt`. `yfinance` for step 0 only. Tested on SPY / ^SPX; the scripts'
 self-tests cover ^NDX, ^RUT, ^XSP and plain tickers.
 
 **Input files/fields, units, sources, and data-access instructions:**
@@ -51,8 +51,11 @@ action, evidence, limitation; held-back rows stay) and `review_checks.csv`. Gate
 **How to verify/reproduce the important result:**
 The arbitrage-checker never reads the pricing outputs, so it is an independent method. The reconciler reports an
 integrity status (all steps read the same approved file). The Reviewer (`review.py`) rechecks the run from the raw
-files with its own code (Black-Scholes, implied-vol solver, CRR tree, parity forward): row conservation, the hash
-chain from the human's Gate 1 approval to every step, every category, and a seeded sample of rows recomputed.
+files with its own code (Black-Scholes, implied-vol solver, CRR tree, bid-ask parity feasibility): row conservation,
+the hash chain from the human's Gate 1 approval to every step, every category, every value copied into the decision
+table against its source, required prices and IVs present and valid, and a seeded sample of rows recomputed.
+A Reviewer PASS means the pipeline did what it says with its inputs; it does not show the inputs or quotes are right.
+All results are consistency diagnostics under the stated inputs and tolerances, not proof of a tradable arbitrage.
 
 **Known failures and limitations:**
 See `contract_specs.LIMITATIONS`. In short: one flat rate and one trailing dividend yield; no discrete dividends;
