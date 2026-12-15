@@ -3,7 +3,8 @@
 HKUST IEDA4000H (Finance with AI Agents), final project by Nicholas Bungaran Martua.
 
 **Versions:**
-- `v0.2` (this version): revised after prelim review. Parity is now judged by bid–ask feasibility, and the Reviewer is stricter; see the change log below.
+- `v0.2`: revised after prelim review. Parity is now judged by bid–ask feasibility, and the Reviewer is stricter; see the change log below. The scripts have not changed since.
+- `v0.3`, `v0.4`: the example runs were replaced with two full v0.2 WorkSwarm runs (14 Dec market hours, 15 Dec off-hours), and the lock file now matches WorkSwarm's environment.
 - `v0.1-prelim`: the version submitted for prelim review, commit `9fa16e8`.
 
 `option_pricing` is a WorkSwarm (JiuwenSwarm) **Team Skill**. A Leader and six teammates do the following:
@@ -30,7 +31,7 @@ option_pricing/            the Team Skill package (import this folder into WorkS
   requirements.txt         minimum versions
   requirements-lock.txt    exact tested versions (use this to reproduce the example)
 evidence/
-  run_examples/SPY_SPX_20261211T084423Z/   cached run outside US market hours (raw data + every output)
+  run_examples/SPY_SPX_20261215T041608Z/   cached run outside US market hours (raw data + every output)
   run_examples/SPY_SPX_20261214T171237Z/   cached run during US market hours (raw data + every output)
   report/                  report draft (PDF)
   screenshots/             WorkSwarm screenshots
@@ -62,7 +63,7 @@ For realistic results, run during US market hours (09:30–16:00 New York time).
 
 ## Test without network or market hours (cached example)
 
-`evidence/run_examples/SPY_SPX_20261211T084423Z/` is a complete WorkSwarm run fetched on 11 Dec 2026 at 08:44 UTC, outside US market hours. Its `output/` folder holds what the skill produced at the time, with v0.1 scripts. You can rerun every step after the fetch on its cached raw data, using only the scripts: no WorkSwarm, no internet, no market hours. Run these commands from the repository root:
+`evidence/run_examples/SPY_SPX_20261215T041608Z/` is a complete WorkSwarm run fetched on 15 Dec 2026 at 04:16 UTC (23:16 New York, after the close), made with the v0.2 scripts. You can rerun every step after the fetch on its cached raw data, using only the scripts: no WorkSwarm, no internet, no market hours. Run these commands from the repository root:
 
 ```bash
 # 1. self-tests (no data needed)
@@ -76,8 +77,8 @@ python review.py --selftest            # 43/43 tests passed
 cd ../..
 
 # 2. rerun the pipeline on the cached raw data
-EX=evidence/run_examples/SPY_SPX_20261211T084423Z
-RUN=/tmp/repro/SPY_SPX_20261211T084423Z
+EX=evidence/run_examples/SPY_SPX_20261215T041608Z
+RUN=/tmp/repro/SPY_SPX_20261215T041608Z
 mkdir -p $RUN/output/1_intake
 cp -r $EX/raw $EX/run_request.json $RUN/
 python option_pricing/scripts/validate_inputs.py --run $RUN
@@ -91,25 +92,25 @@ python option_pricing/scripts/review.py    --run $RUN
 
 ### Expected output (current scripts, v0.2)
 
-- **Gate 1 proposal:** 4,208 rows to price and 8,487 held back. The SHA-256 of `approved_rows.csv` is
-  `96a0f1c29b625530a2ba0b018c1a2f651a71ea7a40e339eaa7dcd3a14e1abd3e`. If your fingerprint differs, check your pandas version against `requirements-lock.txt`.
-- **`output/4_reconcile/decision_table.csv`:** 12,695 rows, counted by category below.
+- **Gate 1 proposal:** 4,513 rows to price and 8,026 held back. The SHA-256 of `approved_rows.csv` is
+  `4a9bb994b1a6e10ad6b3ded6df36132669e54420ff6082879955848343099fe1`. If your fingerprint differs, check your pandas version against `requirements-lock.txt`.
+- **`output/4_reconcile/decision_table.csv`:** 12,539 rows, counted by category below. The rerun gives the same counts as the WorkSwarm run in `output/`.
 
 | Category | SPY | ^SPX | Total |
 |---|---:|---:|---:|
-| INPUT_FORWARD_MISMATCH (Gate-1 spot outside the range the quotes allow) | 88 | 4,076 | 4,164 |
-| QUOTE_ARBITRAGE (breaks a no-arbitrage rule at its own bid/ask) | 1 | 43 | 44 |
-| HELD_BACK (not priced at Gate 1) | 3,553 | 4,934 | 8,487 |
-| CONSISTENT | 0 | 0 | 0 |
-| **Total** | 3,642 | 9,053 | 12,695 |
+| CONSISTENT | 802 | 0 | 802 |
+| CONSISTENT_D_WARN | 11 | 0 | 11 |
+| UNTESTED | 47 | 0 | 47 |
+| ONE_MODEL_FLAG | 3 | 0 | 3 |
+| INPUT_FORWARD_MISMATCH (Gate-1 spot outside the range the quotes allow) | 58 | 3,588 | 3,646 |
+| QUOTE_ARBITRAGE (breaks a no-arbitrage rule at its own bid/ask) | 0 | 4 | 4 |
+| HELD_BACK (not priced at Gate 1) | 2,504 | 5,522 | 8,026 |
+| **Total** | 3,425 | 9,114 | 12,539 |
 
-The 44 QUOTE_ARBITRAGE rows are 27 convexity (butterfly) violations and 17 put–call parity box-spread violations. In both cases the violation holds at the quoted bid and ask, which can come from one stale or unsynchronised quote in a single snapshot. It is not proof of a tradable arbitrage.
+- **Reviewer verdict:** `PASS with warnings`, with 181 PASS, 2 WARN, 0 FAIL and 6 INFO. Both WARNs say the spot is about 7 hours older than the chains.
+- **Gate 2:** QUOTE_ARBITRAGE rows excluded; all other categories accepted, the spot-mismatch rows with "IV/Greeks biased" as a stated limitation.
 
-- **Reviewer verdict:** `PASS with warnings`, with 110 PASS, 3 WARN, 0 FAIL and 9 INFO.
-
-No row is CONSISTENT, and that is the expected result for this snapshot. The spot is the previous close while the option quotes come from a different moment. The Gate-1 spot lies about 1.7% (SPY) and 0.8% (^SPX) outside the spot range the quotes allow at their bid and ask, so the reconciler marks the priced rows as a spot mismatch.
-
-The `output/` folder in `evidence/` keeps the original v0.1 results: 4,061 spot mismatch, 147 QUOTE_ARBITRAGE, and Reviewer 85 PASS / 3 WARN / 0 FAIL / 3 INFO. The difference comes from the v0.2 changes below.
+Both spots are the 14 Dec close. SPY options do not trade after the close, so their quotes match that spot and most SPY rows are CONSISTENT. SPX options trade overnight on Cboe, so their quotes had moved: every ^SPX chain implies a spot about 0.7% above the close. The reconciler therefore marks the ^SPX rows as a spot mismatch, an input-timing diagnostic, not a quote failure. The 4 QUOTE_ARBITRAGE rows hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
 
 ### Second example: during US market hours
 
@@ -152,16 +153,16 @@ The 67 QUOTE_ARBITRAGE rows are 55 convexity violations, 10 parity box-spread vi
 |---|---|
 | WorkSwarm validator (`validate_swarmskill.py`) | PASS, 0 errors, 0 warnings (v0.2) |
 | Script self-tests (6 scripts) | all pass, as listed above |
-| Offline rerun of the cached example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict as above |
+| Offline rerun of the off-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict identical to the WorkSwarm run |
 | Offline rerun of the market-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict identical to the WorkSwarm run |
-| Tampering tests on the 11 Dec rerun (negative prices in the decision table; CRR prices removed from B and the table; BS prices removed from the table) | Reviewer **FAIL** in all three cases (R15/R16) |
-| Full WorkSwarm team runs: 11 Dec 2026 off-hours (v0.1) and 14 Dec 2026 market hours (v0.2), SPY and ^SPX | both completed through both gates; Reviewer PASS with warnings |
+| Tampering tests on the off-hours rerun (negative prices in the decision table; CRR prices removed from B and the table; BS prices removed from the table) | Reviewer **FAIL** in all three cases (R15/R16) |
+| Full WorkSwarm team runs with v0.2: 14 Dec 2026 market hours and 15 Dec 2026 off-hours, SPY and ^SPX | both completed through both gates; Reviewer PASS with warnings |
 | WorkSwarm validation of the v0.2 package and self-tests inside WorkSwarm (Python 3.9.6, pandas 2.2.3, numpy 2.0.2) | PASS |
 
 **What a Reviewer PASS establishes:** the pipeline did what it says with its inputs. Counts are conserved, every copied value equals its source, the required results exist and are valid, and the sampled rows were recomputed with independent code. It does not establish that the inputs are right, that a quote is tradable, or that a model price is a fair value.
 
 ## Data and license
 
-The market data comes from Yahoo Finance through the open-source `yfinance` library and is used for this course project only. The skill package contains no market data. The cached snapshot in `evidence/run_examples/` is included only as evidence of the workflow's output for this course.
+The market data comes from Yahoo Finance through the open-source `yfinance` library and is used for this course project only. The skill package contains no market data. The cached snapshots in `evidence/run_examples/` are included only as evidence of the workflow's output for this course.
 
 The code is released under the MIT License (`option_pricing/LICENSE`). The pricing methods follow the IEDA4000H lectures. The package was built with WorkSwarm and with Claude's help.
