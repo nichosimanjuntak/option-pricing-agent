@@ -110,7 +110,7 @@ python option_pricing/scripts/review.py    --run $RUN
 - **Reviewer verdict:** `PASS with warnings`, with 181 PASS, 2 WARN, 0 FAIL and 6 INFO. Both WARNs say the spot is about 7 hours older than the chains.
 - **Gate 2:** QUOTE_ARBITRAGE rows excluded; all other categories accepted, the spot-mismatch rows with "IV/Greeks biased" as a stated limitation.
 
-Both spots are the 14 Dec close. SPY options do not trade after the close, so their quotes match that spot and most SPY rows are CONSISTENT. SPX options trade overnight on Cboe, so their quotes had moved: every ^SPX chain implies a spot about 0.7% above the close. The reconciler therefore marks the ^SPX rows as a spot mismatch, an input-timing diagnostic, not a quote failure. The 4 QUOTE_ARBITRAGE rows hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
+Both spots are the 14 Dec close. The SPY quotes still match that spot, so most SPY rows are CONSISTENT. Every ^SPX chain implies a spot about 0.7% above it, with almost the same gap at every expiry, so the ^SPX quotes and the spot describe different moments. The reconciler therefore marks the ^SPX rows as a spot mismatch, an input-timing diagnostic, not a quote failure. The 4 QUOTE_ARBITRAGE rows hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
 
 ### Second example: during US market hours
 
