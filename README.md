@@ -33,8 +33,8 @@ option_pricing/            the Team Skill package (import this folder into WorkS
 evidence/
   run_examples/SPY_SPX_20261215T041608Z/   cached run outside US market hours (raw data + every output)
   run_examples/SPY_SPX_20261214T171237Z/   cached run during US market hours (raw data + every output)
-  report/                  report draft (PDF)
-  screenshots/             WorkSwarm screenshots
+  report/                  final report (PDF and LaTeX source)
+  screenshots/             WorkSwarm screenshots of both example runs and the validator
 ```
 
 ## Install
