@@ -115,7 +115,8 @@ Built with WorkSwarm and Claude assistance. Methods follow HKUST IEDA4000H Lectu
 
 **openJiuwen GitHub link; public project version:**
 https://github.com/openJiuwen-ai/jiuwenswarm
-Project repository (with the offline replay and two cached example runs): https://github.com/nichosimanjuntak/option-pricing-agent (v0.5)
+Project repository (with the offline replay and two cached example runs): https://github.com/nichosimanjuntak/option-pricing-agent
+Skill version: 1.0.0 (the version registered on Agentic Hub). Author: Nicholas Bungaran Martua.
 
 ## Files
 - `SKILL.md`: team entry (roles, scope, team table, gates, rules).
