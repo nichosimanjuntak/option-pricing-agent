@@ -1,4 +1,4 @@
-# option_pricing: an option-pricing review team for JiuwenSwarm (Team Skill)
+# option-pricing: an option-pricing review team for JiuwenSwarm (Team Skill)
 
 ## What it does for you
 
@@ -6,7 +6,7 @@ You name one or more tickers and an expiry window. The skill downloads the free 
 prices every usable contract with two models, checks the quotes against no-arbitrage rules, and gives you one table
 saying which quotes are consistent and which need a second look, with the reason for each.
 
-- **Example input:** "Use the option_pricing team skill. Tickers: SPY, ^SPX. Expiry window: 2026-12-14 to 2027-01-15."
+- **Example input:** "Use the option-pricing team skill. Tickers: SPY, ^SPX. Expiry window: 2026-12-14 to 2027-01-15."
 - **What you get back:** a decision table with one row per contract (13,291 rows in that example). Of the 4,902
   contracts priced, 3,706 were consistent, 67 broke a no-arbitrage rule at their own bid and ask, and 170 had
   biased implied volatilities because the spot did not match the quotes.
@@ -45,7 +45,7 @@ Try it offline first, without WorkSwarm, internet or market hours: the
 reruns a cached SPY/^SPX snapshot. It also shows
 [a Gate 1 rule change and a Gate 1 where no contract qualifies](https://github.com/nichosimanjuntak/option-pricing-agent#try-a-gate-1-rule-change-offline).
 Install this folder as a team skill in WorkSwarm (Skills > import the folder; then `/teamskills validate <absolute path> --type teamskills`).
-In a new task in Cluster mode: "Use the option_pricing team skill. Tickers: QQQ, ^NDX. Expiry window: 2026-12-14 to 2027-01-15."
+In a new task in Cluster mode: "Use the option-pricing team skill. Tickers: QQQ, ^NDX. Expiry window: 2026-12-14 to 2027-01-15."
 Command line, for reproducing without agents (from this folder, after `pip install -r requirements.txt`):
 ```
 python scripts/fetch_data.py --tickers QQQ ^NDX --start 2026-12-14 --end 2027-01-15

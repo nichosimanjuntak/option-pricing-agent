@@ -8,7 +8,7 @@ HKUST IEDA4000H (Finance with AI Agents), final project by Nicholas Bungaran Mar
 - `v0.5`: B and C both use the Gate 1 row rules the user approved last, a Gate 1 with no qualifying contract is explained filter by filter, and the Reviewer checks the rules each pricer used (R18). See "Changes in v0.5" below.
 - `v0.1-prelim`: the version submitted for prelim review, commit `9fa16e8`.
 
-`option_pricing` is a WorkSwarm (JiuwenSwarm) **Team Skill**. A Leader and six teammates do the following:
+`option-pricing` is a WorkSwarm (JiuwenSwarm) **Team Skill**. A Leader and six teammates do the following:
 
 - fetch free option chains from Yahoo Finance;
 - validate them;
@@ -24,7 +24,7 @@ The output is a set of **consistency diagnostics under stated assumptions**: one
 ## Repository layout
 
 ```
-option_pricing/            the Team Skill package (import this folder into WorkSwarm)
+option-pricing/            the Team Skill package (import this folder into WorkSwarm)
   SKILL.md, workflow.md, bind.md, dependencies.yaml
   roles/                   one file per teammate
   scripts/                 all calculations (Python)
@@ -43,12 +43,12 @@ evidence/
 1. Install WorkSwarm / JiuwenSwarm with team skills (Cluster mode): https://github.com/openJiuwen-ai/jiuwenswarm
 2. Install Python 3.9 or newer (WorkSwarm runs used 3.9.6) and the locked requirements, preferably in a fresh virtual environment:
    ```
-   pip install -r option_pricing/requirements-lock.txt
+   pip install -r option-pricing/requirements-lock.txt
    ```
    The scripts need only pandas and numpy. `yfinance` is needed only for the data fetch. The lock (pandas 2.2.3, numpy 2.0.2) is the environment WorkSwarm used for the 14 Dec run. It matters for reproducing the Gate 1 fingerprint, because the CSV number formatting depends on the pandas version. pandas 3.0.5 with numpy 2.5.3 was also checked to reproduce both fingerprints.
-3. In WorkSwarm, open Skills, import the `option_pricing/` folder, then validate it:
+3. In WorkSwarm, open Skills, import the `option-pricing/` folder, then validate it:
    ```
-   /teamskills validate <absolute path to option_pricing> --type teamskills
+   /teamskills validate <absolute path to option-pricing> --type teamskills
    ```
    Expected result: PASS with 0 errors and 0 warnings.
 
@@ -56,7 +56,7 @@ evidence/
 
 In a new task in Cluster mode, ask for a run. For example:
 
-> Use the option_pricing team skill. Tickers: SPY, ^SPX. Expiry window: 2026-12-14 to 2027-01-15.
+> Use the option-pricing team skill. Tickers: SPY, ^SPX. Expiry window: 2026-12-14 to 2027-01-15.
 
 The team fetches the data and stops at **Gate 1** to show you the inputs and the rows it proposes to price. It continues only after you approve. Next it prices the rows, checks them, reconciles the results and runs the Reviewer. It then stops at **Gate 2** to ask which result categories to accept. Each run writes its own folder, `runs/<TICKERS>_<UTC time>/`.
 
@@ -70,7 +70,7 @@ To try it first without WorkSwarm, internet or market hours, use the [offline re
 
 ```bash
 # 1. self-tests (no data needed)
-cd option_pricing/scripts
+cd option-pricing/scripts
 python validate_inputs.py --selftest   # SELFTEST PASSED
 python pricing_1.py --selftest         # SELFTEST PASSED
 python pricing_2.py --selftest         # SELFTEST PASSED
@@ -84,13 +84,13 @@ EX=evidence/run_examples/SPY_SPX_20261215T041608Z
 RUN=/tmp/repro/SPY_SPX_20261215T041608Z
 mkdir -p $RUN/output/1_intake
 cp -r $EX/raw $EX/run_request.json $RUN/
-python option_pricing/scripts/validate_inputs.py --run $RUN
+python option-pricing/scripts/validate_inputs.py --run $RUN
 cp $EX/output/1_intake/gate1_decision.md $RUN/output/1_intake/   # the recorded Gate 1 approval
-python option_pricing/scripts/pricing_1.py --run $RUN --gate1-approved
-python option_pricing/scripts/pricing_2.py --run $RUN --gate1-approved
-python option_pricing/scripts/checks.py    --run $RUN
-python option_pricing/scripts/reconcile.py --run $RUN
-python option_pricing/scripts/review.py    --run $RUN
+python option-pricing/scripts/pricing_1.py --run $RUN --gate1-approved
+python option-pricing/scripts/pricing_2.py --run $RUN --gate1-approved
+python option-pricing/scripts/checks.py    --run $RUN
+python option-pricing/scripts/reconcile.py --run $RUN
+python option-pricing/scripts/review.py    --run $RUN
 ```
 
 ### Expected output (current scripts)
@@ -124,12 +124,12 @@ The same cached data can show what happens when the user changes a Gate 1 row ru
 ```bash
 RUN1=/tmp/repro/min_days_1
 mkdir -p $RUN1 && cp -r $EX/raw $EX/run_request.json $RUN1/
-python option_pricing/scripts/validate_inputs.py --run $RUN1 --min-days 1
-python option_pricing/scripts/pricing_1.py --run $RUN1 --gate1-approved
-python option_pricing/scripts/pricing_2.py --run $RUN1 --gate1-approved
-python option_pricing/scripts/checks.py    --run $RUN1
-python option_pricing/scripts/reconcile.py --run $RUN1
-python option_pricing/scripts/review.py    --run $RUN1
+python option-pricing/scripts/validate_inputs.py --run $RUN1 --min-days 1
+python option-pricing/scripts/pricing_1.py --run $RUN1 --gate1-approved
+python option-pricing/scripts/pricing_2.py --run $RUN1 --gate1-approved
+python option-pricing/scripts/checks.py    --run $RUN1
+python option-pricing/scripts/reconcile.py --run $RUN1
+python option-pricing/scripts/review.py    --run $RUN1
 ```
 
 Expected: the Gate 1 proposal has 4,676 rows. Both pricers return an implied volatility for all 54 SPY contracts expiring on 16 December, because both read the rules from `validation_log.json` (`gate1.rules`). The Reviewer gives `PASS with warnings` (184 PASS, 3 WARN, 0 FAIL, 6 INFO), and R18 confirms that B and C used `min_days=1`. One of the WARNs is R14: this replay has no recorded human approval (`gate1_decision.md`) for the new proposal.
@@ -139,8 +139,8 @@ Expected: the Gate 1 proposal has 4,676 rows. Both pricers return an implied vol
 ```bash
 RUN0=/tmp/repro/no_rows
 mkdir -p $RUN0 && cp -r $EX/raw $EX/run_request.json $RUN0/
-python option_pricing/scripts/validate_inputs.py --run $RUN0 --min-days 40
-python option_pricing/scripts/pricing_1.py --run $RUN0 --gate1-approved   # stops: NO ROWS TO PRICE
+python option-pricing/scripts/validate_inputs.py --run $RUN0 --min-days 40
+python option-pricing/scripts/pricing_1.py --run $RUN0 --gate1-approved   # stops: NO ROWS TO PRICE
 ```
 
 Expected: `NO CONTRACT QUALIFIES`. `validation_report.md` gets a "No contract qualifies" section. Per ticker, it says which filter removed the usable contracts and how many rows each change would bring back (for SPY: 1 day gives 975 rows, 2 days gives 921 rows, 30 days gives 102 rows), and its Gate 1 question asks which filter to change. B, C and D price nothing and say why. In WorkSwarm, the Leader shows this section and asks the user before anything is priced.
@@ -208,4 +208,4 @@ The 67 QUOTE_ARBITRAGE rows are 55 convexity violations, 10 parity box-spread vi
 
 The market data comes from Yahoo Finance through the open-source `yfinance` library and is used for this course project only. The skill package contains no market data. The cached snapshots in `evidence/run_examples/` are included only as evidence of the workflow's output for this course.
 
-The code is released under the MIT License (`option_pricing/LICENSE`). The pricing methods follow the IEDA4000H lectures. The package was built with WorkSwarm and with Claude's help.
+The code is released under the MIT License (`option-pricing/LICENSE`). The pricing methods follow the IEDA4000H lectures. The package was built with WorkSwarm and with Claude's help.

@@ -1,4 +1,4 @@
-# External dependencies of the option_pricing team. The scripts, briefs and product specs are inside this
+# External dependencies of the option-pricing team. The scripts, briefs and product specs are inside this
 # package (scripts/, references/), so no other skill is needed.
 skills: []
 tools:

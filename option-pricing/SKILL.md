@@ -1,5 +1,5 @@
 ---
-name: option_pricing
+name: option-pricing
 version: 1.2.0
 author: Nicholas Bungaran Martua
 description: |
@@ -40,7 +40,7 @@ roles:
     tools: [readFile, writeFile, bash]
 ---
 
-# option_pricing (Team Skill)
+# option-pricing (Team Skill)
 
 A Leader and six teammates run a fixed workflow of Python scripts. **The scripts do all the numerical work.**
 Each teammate runs one script, checks its exit code and output files, and returns a handoff record. The Leader

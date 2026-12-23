@@ -1,4 +1,4 @@
-# Workflow: option_pricing team
+# Workflow: option-pricing team
 
 ## Overview
 Mixed architecture, one pattern per stage:

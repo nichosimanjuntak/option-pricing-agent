@@ -1,6 +1,6 @@
 """fetch_data.py - the ONLY step a human runs before the AI agents.
 
-Give the tickers and the expiry window on the command line (the option_pricing skill does this):
+Give the tickers and the expiry window on the command line (the option-pricing skill does this):
 
     python scripts/fetch_data.py --tickers SPY ^SPX --start 2026-11-20 --end 2026-12-31
 
