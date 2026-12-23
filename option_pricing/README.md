@@ -1,5 +1,24 @@
 # option_pricing: an option-pricing review team for JiuwenSwarm (Team Skill)
 
+## What it does for you
+
+You name one or more tickers and an expiry window. The skill downloads the free option quotes from Yahoo Finance,
+prices every usable contract with two models, checks the quotes against no-arbitrage rules, and gives you one table
+saying which quotes are consistent and which need a second look, with the reason for each.
+
+- **Example input:** "Use the option_pricing team skill. Tickers: SPY, ^SPX. Expiry window: 2026-12-14 to 2027-01-15."
+- **What you get back:** a decision table with one row per contract (13,291 rows in that example). Of the 4,902
+  contracts priced, 3,706 were consistent, 67 broke a no-arbitrage rule at their own bid and ask, and 170 had
+  biased implied volatilities because the spot did not match the quotes.
+- **One limitation:** it uses one free snapshot with no quote timestamps, so a quote that breaks a rule may simply be
+  stale. The output is a consistency check, not a fair value and not trading advice.
+
+You approve twice: once before anything is priced (Gate 1), once before the results are accepted (Gate 2).
+
+**Cost:** the data is free (Yahoo Finance through `yfinance`). The only cost is the model tokens your WorkSwarm
+agents use; a full run used the DeepSeek model provided for the course. No paid data or API key is needed.
+
+
 **Finance user, task and supported scope:**
 An analyst or student who wants option prices, implied volatilities and a data-quality and no-arbitrage review for
 listed options on tickers and an expiry window they name. A Leader and six teammates fetch public option chains,
@@ -43,7 +62,27 @@ python scripts/review.py --run <RUN_DIR>
 **One small example and its expected checks:**
 Run the six self-tests first (no network needed): `validate_inputs.py --selftest`, `pricing_1.py --selftest`,
 `pricing_2.py --selftest`, `checks.py --self-test`, `reconcile.py --selftest`, `review.py --selftest`. All must pass
-(they include the Lecture 15 benchmark: call 10.45, put 5.57).
+(they include the Lecture 15 benchmark: call 10.45, put 5.57, and regression tests such as a contract repeated
+in the raw chain, which must appear twice, flagged and never priced).
+
+**Did it work? What a successful run looks like:**
+At Gate 2 the Leader shows a "result at a glance" table. This excerpt is from the example run above
+(real Yahoo data, 14 Dec 2026, 17:12 UTC, during US market hours):
+
+| Result | SPY | ^SPX | Total |
+|---|---:|---:|---:|
+| Consistent | 686 | 3,020 | 3,706 |
+| Consistent, D warning | 46 | 433 | 479 |
+| Untested | 42 | 267 | 309 |
+| One model flag / Models disagree | 42 | 129 | 171 |
+| Spot mismatch (IV and Greeks biased) | 170 | 0 | 170 |
+| Rule-breaking quotes | 15 | 52 | 67 |
+| Held back at Gate 1 (with reason) | 2,685 | 5,704 | 8,389 |
+
+Reviewer verdict: PASS with warnings (0 FAIL). The full run (raw data and every output) and screenshots are in the
+[project repository](https://github.com/nichosimanjuntak/option-pricing-agent) under `evidence/`.
+Your own run is saved in your WorkSwarm workspace under `runs/<TICKERS>_<UTC time>/`; the final table is
+`output/4_reconcile/decision_table.csv`.
 
 **Output files and what they mean:**
 Each run creates `runs/<TICKERS>_<UTC time>/` with `raw/` and `output/{1_intake,2_pricing,3_check,4_reconcile,5_review}/`.
@@ -64,6 +103,9 @@ A Reviewer PASS means the pipeline did what it says with its inputs; it does not
 All results are consistency diagnostics under the stated inputs and tolerances, not proof of a tradable arbitrage.
 
 **Known failures and limitations:**
+Missing or empty input: if a ticker has no options, or no expiry inside the window, `fetch_data.py` stops for that
+ticker and lists the expiries Yahoo does have, so you can pick a window from that list. If no contract passes the
+Gate 1 filters, the report says which filter removed them and asks which one to change; nothing is priced.
 See `contract_specs.LIMITATIONS`. In short: one flat rate and one trailing dividend yield; no discrete dividends;
 Yahoo option quotes carry no timestamp (the spot is read before and after each chain to measure the gap, not remove
 it); `^VIX` is not supported (its options are on the VIX forward) and is held back as UNKNOWN_ROOT.

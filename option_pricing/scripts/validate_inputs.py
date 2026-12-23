@@ -936,6 +936,22 @@ def selftest():
         r = pd.read_csv(out / "validated_inputs.csv").set_index("contractSymbol")
         return r["status"].to_dict(), r
 
+    # Known answer (v1.2): a contract repeated in the raw chain (rows 2 and 5) stays in the output twice,
+    # both copies FLAG / DUPLICATE_CONTRACT, neither proposed for pricing. Nothing is dropped or merged.
+    import shutil
+    rd = tmp / "dup" / "INPUT_run20261120T150000Z"
+    shutil.copytree(run, rd)
+    cf = rd / "SPY" / "2027-01-15" / "chain_calls.csv"
+    cc = pd.read_csv(cf)
+    cc = pd.concat([cc.iloc[:4], cc.iloc[[1]], cc.iloc[4:]], ignore_index=True)    # row 2 repeated as row 5
+    cc.to_csv(cf, index=False)
+    dsym = cc.loc[1, "contractSymbol"]
+    assert validate(rd, tmp / "odup") == 0
+    vd = pd.read_csv(tmp / "odup" / "validated_inputs.csv")
+    dd = vd[vd.contractSymbol == dsym]
+    assert len(dd) == 2 and (dd.status == "FLAG").all() and dd.reason_codes.str.contains("DUPLICATE_CONTRACT").all()
+    assert not pd.read_csv(tmp / "odup" / "approved_rows.csv").contractSymbol.eq(dsym).any()
+
     # 1) fetched params OK; parent folder passed -> latest INPUT_run* is found
     assert validate(root, tmp / "o1") == 0
     s, r = status(tmp / "o1")
@@ -1070,6 +1086,7 @@ def selftest():
     assert validate(root2, tmp / "o11") == 0
     s, r = status(tmp / "o11")
     assert s["AAPL270115P00200000"] == "FLAG" and "CONTRACT_FACT_CONFLICT" in r.loc["AAPL270115P00200000", "reason_codes"]
+
     print("SELFTEST PASSED")
     return 0
 
