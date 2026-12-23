@@ -54,6 +54,11 @@ with the human's approval; it never computes it.
 A large held-back share is normal: in-the-money rows, contracts near expiry and contracts with no
 quote are held back by design.
 
+If no contract qualifies, the report has a "No contract qualifies" section and the script prints
+`NO CONTRACT QUALIFIES`. Tell the human, per ticker, which filter removed the usable rows and how many
+rows each change would bring back (for example a lower `--min-days`, or `--include-itm`), and ask which
+filter to change. B, C and D are not dispatched until a new proposal is approved.
+
 ## BOUNDARIES
 - Never change data, status or the Gate 1 rules yourself. A rule changes only when the human says so, and then you re-run the script.
 - Never supply a missing rate, dividend or volatility.

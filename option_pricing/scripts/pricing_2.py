@@ -77,7 +77,7 @@ CONFIG = {
 }
 REQ = ["contractSymbol", "ticker", "expiry", "option_type", "series", "exercise_style", "multiplier",
        "strike_num", "spot_num", "T_years", "risk_free_rate", "dividend_yield",
-       "bid_num", "ask_num", "mid", "status", "approved_vol"]
+       "bid_num", "ask_num", "mid", "status", "approved_vol", "days_to_expiry", "otm"]
 PRICEABLE = {"INFER_IV", "READY"}
 
 IV_HELP = {
@@ -359,6 +359,34 @@ def find_input(path: Path):
     return None, f"no approved_rows.csv at or under {path.resolve()}"
 
 
+NO_ROWS = "NO ROWS TO PRICE: approved_rows.csv is empty - no contract passed the Gate-1 filters. Show the human the 'No contract qualifies' section of validation_report.md and ask which filter to change; Agent A then re-runs validate_inputs.py."
+
+
+def gate1_rules(log: dict) -> dict:
+    """The row rules the user approved at Gate 1, as recorded by Agent A in validation_log.json
+    (gate1.rules). Falls back to the default only for old logs without that record."""
+    rules = (log.get("gate1") or {}).get("rules") or {}
+    if "min_days" in rules:
+        return {"min_days": float(rules["min_days"]), "otm_only": bool(rules.get("otm_only", True)),
+                "source": "validation_log.json gate1.rules (approved at Gate 1)"}
+    return {"min_days": float((log.get("config") or {}).get("gate1_min_days", 2.0)), "otm_only": True,
+            "source": "default (validation_log.json has no gate1.rules)"}
+
+
+def rule_mismatch(df: pd.DataFrame, rules: dict) -> str:
+    """Empty string if every approved row satisfies the approved Gate-1 rules, else a short reason.
+    A mismatch means approved_rows.csv was not regenerated after a rule change: price nothing."""
+    days = pd.to_numeric(df["days_to_expiry"], errors="coerce")
+    otm = df["otm"].astype(str).str.lower().isin(["true", "1"])
+    bad = []
+    n_days = int((~(days >= rules["min_days"])).sum())
+    if n_days:
+        bad.append(f"{n_days} rows under {rules['min_days']:g} days to expiry")
+    if rules["otm_only"] and int((~otm).sum()):
+        bad.append(f"{int((~otm).sum())} in-the-money rows although the rules say out-of-the-money only")
+    return "; ".join(bad)
+
+
 def default_out(csv: Path) -> Path:
     """<run>/output/1_intake/approved_rows.csv -> <run>/output/2_pricing/ (next to Agent B's CRR files).
     Old layout outputs/intake/<run> -> outputs/pricing/<run>. Any other layout: the folder of approved_rows.csv."""
@@ -405,6 +433,16 @@ def run(inp: Path, out: Path = None, gate1_approved=False, cfg=CONFIG):
             problems.append(f"approved_rows.csv contains non-priceable status {bad}; Agent A must hold these back")
     if problems:
         print("STRUCTURAL FAILURE:", "; ".join(problems))
+        return 1
+    if len(df) == 0:
+        print(NO_ROWS)
+        return 1
+    log_p = csv.parent / "validation_log.json"
+    rules = gate1_rules(json.loads(log_p.read_text()) if log_p.exists() else {})
+    mism = rule_mismatch(df, rules)
+    if mism:
+        print("STRUCTURAL FAILURE: approved_rows.csv does not match the approved Gate-1 rules "
+              f"({mism}); Agent A must re-run validate_inputs.py with the approved rules")
         return 1
 
     out = out or default_out(csv)
@@ -479,7 +517,7 @@ def run(inp: Path, out: Path = None, gate1_approved=False, cfg=CONFIG):
 
     report = {"generated_utc": datetime.now(timezone.utc).isoformat(), "generated_by": "pricing_2.py",
               "agent": "C", "method": "Black-Scholes-Merton (european)", "input_csv": str(csv),
-              "input_sha256": sha, "gate1": gate_note, "config": cfg, "n_rows_in": len(df),
+              "input_sha256": sha, "gate1": gate_note, "gate1_rules_applied": rules, "config": cfg, "n_rows_in": len(df),
               "n_rows_out": len(res), "iv_status_counts": res["iv_status"].value_counts().to_dict(),
               "loo_status_counts": res["loo_status"].value_counts().to_dict(),
               "forward_check": fwd_tab.to_dict("records")}
@@ -528,7 +566,8 @@ def selftest():
                              expiry="2026-12-18", option_type="call" if call else "put", series="PM",
                              exercise_style=style, multiplier=100, strike_num=k, spot_num=S, T_years=T,
                              risk_free_rate=r, dividend_yield=q, bid_num=m * 0.97, ask_num=m * 1.03, mid=m,
-                             status="INFER_IV", approved_vol=np.nan, vendor_iv_reference=vol))
+                             status="INFER_IV", approved_vol=np.nan, vendor_iv_reference=vol,
+                             days_to_expiry=T * 365, otm=True))
         return rows
     rows = chain()
     bump = len(rows) // 2 + 3
@@ -553,6 +592,25 @@ def selftest():
     assert (r_["iv_status"] == "IV_SOLVED").all()
     assert np.allclose(r_["calib_price_per_share"], r_["mid"])
     assert (r_["forward_check"] == "OK").all()
+    # v1.2: C uses the Gate-1 rules the user approved (gate1.rules), refuses a file that does not match them,
+    #       and stops cleanly when nothing was approved
+    log2 = {"gate1": {"human_confirmation": "approved", "rules": {"min_days": 1.0, "otm_only": True}}}
+    (run_dir / "validation_log.json").write_text(json.dumps(log2))
+    short = pd.DataFrame(rows).assign(days_to_expiry=1.7)
+    short.to_csv(run_dir / "approved_rows.csv", index=False)
+    assert run(tmp, gate1_approved=True) == 0
+    assert json.loads((run_dir / "BS_report.json").read_text())["gate1_rules_applied"]["min_days"] == 1.0
+    log2["gate1"]["rules"]["min_days"] = 2.0
+    (run_dir / "validation_log.json").write_text(json.dumps(log2))
+    assert run(tmp, gate1_approved=True) == 1                    # 1.7-day rows under a 2-day rule
+    short.assign(otm=False).to_csv(run_dir / "approved_rows.csv", index=False)
+    log2["gate1"]["rules"] = {"min_days": 1.0, "otm_only": True}
+    (run_dir / "validation_log.json").write_text(json.dumps(log2))
+    assert run(tmp, gate1_approved=True) == 1                    # ITM rows under an OTM-only rule
+    pd.DataFrame(rows).iloc[0:0].to_csv(run_dir / "approved_rows.csv", index=False)
+    assert run(tmp, gate1_approved=True) == 1                    # nothing approved
+    pd.DataFrame(rows).to_csv(run_dir / "approved_rows.csv", index=False)
+    (run_dir / "validation_log.json").write_text(json.dumps({"gate1": {"human_confirmation": "pending"}}))
 
     # 5b) spot 0.3% too high vs the quotes (the SPY case): ATM put/call IV jump -> FORWARD_MISMATCH,
     #     boundary rows not used as evidence, inputs untouched

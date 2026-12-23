@@ -51,7 +51,6 @@ CONFIG = {
     "iv_lo": 0.01, "iv_hi": 5.0,   # IV search range (same as Agent A's plausibility range)
     "iv_vol_tol": 1e-5,      # bisection stops when the vol bracket is this narrow
     "iv_band": True,         # also invert bid and ask -> IV band
-    "min_days": 2.0,         # consistency guard; overwritten by validation_log gate1_min_days
     "put_call_gap_tol": 0.02,  # |call IV - put IV| nearest spot above this (2 vol pts) -> flagged
     "chunk": 3000,           # rows per vectorised tree pass (memory control)
 }
@@ -202,9 +201,10 @@ def neighbour_vol(df, iv):
         ok = (lo_i >= 0) & (hi_i < len(ks))
         kl, kh = ks[np.clip(lo_i, 0, len(ks) - 1)], ks[np.clip(hi_i, 0, len(ks) - 1)]
         vl, vh = vs[np.clip(lo_i, 0, len(ks) - 1)], vs[np.clip(hi_i, 0, len(ks) - 1)]
-        w = np.log(K / kl) / np.log(kh / kl)
-        pos = g.index.to_numpy()
-        vol[pos] = np.where(ok, vl + w * (vh - vl), np.nan)
+        with np.errstate(divide="ignore", invalid="ignore"):     # edge strikes (ok False) give 0/0; masked below
+            w = np.log(K / kl) / np.log(kh / kl)
+            pos = g.index.to_numpy()
+            vol[pos] = np.where(ok, vl + w * (vh - vl), np.nan)
         gap[pos] = np.where(ok, np.maximum(K - kl, kh - K) / g["spot_num"].to_numpy(float), np.nan)
     return vol, gap
 
@@ -233,6 +233,35 @@ def put_call_gap(df, iv, tol):
 
 
 # ------------------------------------------------------------------ main
+
+NO_ROWS = "NO ROWS TO PRICE: approved_rows.csv is empty - no contract passed the Gate-1 filters. Show the human the 'No contract qualifies' section of validation_report.md and ask which filter to change; Agent A then re-runs validate_inputs.py."
+
+
+def gate1_rules(log: dict) -> dict:
+    """The row rules the user approved at Gate 1, as recorded by Agent A in validation_log.json
+    (gate1.rules). Falls back to the default only for old logs without that record."""
+    rules = (log.get("gate1") or {}).get("rules") or {}
+    if "min_days" in rules:
+        return {"min_days": float(rules["min_days"]), "otm_only": bool(rules.get("otm_only", True)),
+                "source": "validation_log.json gate1.rules (approved at Gate 1)"}
+    return {"min_days": float((log.get("config") or {}).get("gate1_min_days", 2.0)), "otm_only": True,
+            "source": "default (validation_log.json has no gate1.rules)"}
+
+
+def rule_mismatch(df: pd.DataFrame, rules: dict) -> str:
+    """Empty string if every approved row satisfies the approved Gate-1 rules, else a short reason.
+    A mismatch means approved_rows.csv was not regenerated after a rule change: price nothing."""
+    days = pd.to_numeric(df["days_to_expiry"], errors="coerce")
+    otm = df["otm"].astype(str).str.lower().isin(["true", "1"])
+    bad = []
+    n_days = int((~(days >= rules["min_days"])).sum())
+    if n_days:
+        bad.append(f"{n_days} rows under {rules['min_days']:g} days to expiry")
+    if rules["otm_only"] and int((~otm).sum()):
+        bad.append(f"{int((~otm).sum())} in-the-money rows although the rules say out-of-the-money only")
+    return "; ".join(bad)
+
+
 def default_out(run: Path) -> Path:
     """<run>/output/1_intake -> <run>/output/2_pricing (next to Agent C's BS files). Old layout: outputs/pricing/<name>."""
     if run.name == "1_intake" and run.parent.name == "output":
@@ -275,12 +304,13 @@ def price_run(inp: Path, out: Path = None, gate1_approved=False, cfg=CONFIG):
     # ---- Gate 1 record (the human approves in conversation; the agent passes --gate1-approved)
     log_p = run / "validation_log.json"
     log_state = None
+    rules = gate1_rules({})
     if log_p.exists():
         log = json.loads(log_p.read_text())
         report["input_sha256"]["validation_log.json"] = sha256(log_p)
         g1 = log.get("gate1") or {}
         log_state = g1.get("human_confirmation")
-        cfg["min_days"] = float((log.get("config") or {}).get("gate1_min_days", cfg["min_days"]))
+        rules = gate1_rules(log)
         report["gate1_rules"] = g1.get("rules")
         report["gate1_rows_proposed"] = g1.get("rows_proposed")
     confirmed = gate1_approved or str(log_state).lower() in ("approved", "confirmed", "yes", "true")
@@ -297,6 +327,19 @@ def price_run(inp: Path, out: Path = None, gate1_approved=False, cfg=CONFIG):
     miss = [c for c in REQ_COLS if c not in df.columns]
     if miss:
         report["fatal"] = [f"approved_rows.csv missing columns {miss}"]
+        (out / "CRR_report.json").write_text(json.dumps(report, indent=2, default=str))
+        print("STRUCTURAL FAILURE:", report["fatal"][0])
+        return 1
+    report["gate1_rules_applied"] = rules
+    if len(df) == 0:
+        report["fatal"] = [NO_ROWS]
+        (out / "CRR_report.json").write_text(json.dumps(report, indent=2, default=str))
+        print(NO_ROWS)
+        return 1
+    mism = rule_mismatch(df, rules)
+    if mism:
+        report["fatal"] = [f"approved_rows.csv does not match the approved Gate-1 rules ({mism}); "
+                           "Agent A must re-run validate_inputs.py with the approved rules"]
         (out / "CRR_report.json").write_text(json.dumps(report, indent=2, default=str))
         print("STRUCTURAL FAILURE:", report["fatal"][0])
         return 1
@@ -320,8 +363,6 @@ def price_run(inp: Path, out: Path = None, gate1_approved=False, cfg=CONFIG):
     b_reason = np.full(m, "", dtype=object)
     guards = [
         (~np.isin(status_in, list(PRICEABLE)), "intake status not INFER_IV/READY"),
-        (~otm, "row is not out-of-the-money (Gate-1 rule)"),
-        (~(days >= cfg["min_days"]), f"under {cfg['min_days']} days to expiry (Gate-1 rule)"),
         (~(np.isfinite(S) & (S > 0) & np.isfinite(K) & (K > 0) & np.isfinite(T) & (T > 0)),
          "spot/strike/T missing or non-positive"),
         (~(np.isfinite(r) & np.isfinite(q)), "rate or dividend yield missing"),
@@ -569,6 +610,12 @@ def selftest():
 
     # 7) end-to-end on a synthetic approved_rows.csv with a known smile
     tmp = Path(tempfile.mkdtemp())
+    def quiet_call(fn, *a, **kw):
+        old = sys.stdout; sys.stdout = open(tmp / "log.txt", "a")
+        try:
+            return fn(*a, **kw)
+        finally:
+            sys.stdout.close(); sys.stdout = old
     run = tmp / "intake" / "INPUT_run20261124T150600Z"
     run.mkdir(parents=True)
     smile = lambda k, s0: 0.16 + 0.8 * np.log(k / s0) ** 2 - 0.25 * np.log(k / s0)
@@ -597,7 +644,36 @@ def selftest():
     d.loc[d.contractSymbol == "SPY261218P00700000", ["bid_num", "ask_num"]] = \
         d.loc[d.contractSymbol == "SPY261218P00700000", ["mid"]].to_numpy() * np.array([0.98, 1.02])
     extra = d.iloc[[0]].copy(); extra["contractSymbol"] = "SPY261218P00650000"; extra["otm"] = False
-    d = pd.concat([d, extra], ignore_index=True)                            # guard should catch this
+    pd.concat([d, extra], ignore_index=True).to_csv(run / "approved_rows.csv", index=False)
+    (run / "validation_log.json").write_text(json.dumps(
+        {"gate1": {"human_confirmation": "approved", "rules": {"min_days": 2.0, "otm_only": True}}}))
+    # v1.2: an ITM row under an OTM-only rule means approved_rows.csv does not match Gate 1 -> price nothing
+    assert quiet_call(price_run, tmp / "intake", tmp / "bm", gate1_approved=True) == 1
+    assert not (tmp / "bm" / "CRR_prices.csv").exists()
+    assert "does not match the approved Gate-1 rules" in json.loads((tmp / "bm" / "CRR_report.json").read_text())["fatal"][0]
+    # v1.2 regression (Alicia, 2026-12-15 run): rules min_days=1 -> a 1.7-day row is priced, not rejected
+    short = d[d.ticker == "SPY"].copy()
+    short["days_to_expiry"] = 1.7; short["T_years"] = 1.7 / 365
+    short.to_csv(run / "approved_rows.csv", index=False)
+    (run / "validation_log.json").write_text(json.dumps(
+        {"gate1": {"human_confirmation": "approved", "rules": {"min_days": 1.0, "otm_only": True}}}))
+    assert quiet_call(price_run, tmp / "intake", tmp / "b1", gate1_approved=True) == 0
+    r1 = pd.read_csv(tmp / "b1" / "CRR_prices.csv")
+    assert not (r1.b_status == "INPUT_INVALID").any() and r1["iv_mid"].notna().all(), r1.b_status.value_counts()
+    rep1 = json.loads((tmp / "b1" / "CRR_report.json").read_text())
+    assert rep1["gate1_rules_applied"]["min_days"] == 1.0
+    # v1.2: in-the-money rows approved with --include-itm (otm_only False) are priced
+    itm = pd.concat([d[d.ticker == "SPY"], extra], ignore_index=True)
+    itm.to_csv(run / "approved_rows.csv", index=False)
+    (run / "validation_log.json").write_text(json.dumps(
+        {"gate1": {"human_confirmation": "approved", "rules": {"min_days": 2.0, "otm_only": False}}}))
+    assert quiet_call(price_run, tmp / "intake", tmp / "bi", gate1_approved=True) == 0
+    ri = pd.read_csv(tmp / "bi" / "CRR_prices.csv").set_index("id")
+    assert ri.loc["SPY261218P00650000", "b_status"] != "INPUT_INVALID"
+    # v1.2: no approved rows -> clear stop, nothing priced
+    d.iloc[0:0].to_csv(run / "approved_rows.csv", index=False)
+    assert quiet_call(price_run, tmp / "intake", tmp / "be", gate1_approved=True) == 1
+    assert not (tmp / "be" / "CRR_prices.csv").exists()
     d.to_csv(run / "approved_rows.csv", index=False)
     (run / "validation_log.json").write_text(json.dumps(
         {"config": {"gate1_min_days": 2.0}, "gate1": {"human_confirmation": "pending", "rows_proposed": len(d)}}))
@@ -613,7 +689,6 @@ def selftest():
     assert quiet(price_run, tmp / "intake", tmp / "b", gate1_approved=True) == 0
     r = pd.read_csv(tmp / "b" / "CRR_prices.csv").set_index("id")
     assert len(r) == len(d)                                                     # nothing dropped
-    assert r.loc["SPY261218P00650000", "b_status"] == "INPUT_INVALID"
     assert abs(r.loc["SPY261218P00710000", "iv_mid"] - smile(710, 720)) < 2e-3
     ok = r[(r.b_status == "PRICED") & (r.index != "SPY261218P00700000")
            & ~r.index.isin(["SPY261218P00695000", "SPY261218P00705000"])]   # neighbours of the bad quote

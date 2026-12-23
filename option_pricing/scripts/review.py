@@ -34,6 +34,8 @@ Two kinds of check, every result written as PASS / WARN / FAIL / INFO:
            have finite, non-negative prices and positive IVs wherever the row's status says they were computed
        R17 (v1.1) the spot range the quotes allow (bid-ask parity feasibility) re-derived per chain with the
            Reviewer's own code vs D's value, which decides INPUT_FORWARD_MISMATCH
+       R18 (v1.2) B and C applied the row rules the user approved at Gate 1 (minimum days to expiry,
+           out-of-the-money only), and every approved row meets them (moneyness recomputed here)
 
   2. Row-level recomputation on a reproducible sample (seeded; --per-category rows per category)
        S1  bid, ask, strike and spot in the table equal the raw chain files
@@ -70,7 +72,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NY = ZoneInfo("America/New_York")
 
 # Reviewer's own product facts (deliberately not imported from contract_specs.py)
@@ -395,6 +397,33 @@ def _bad_num(x, positive=False) -> bool:
     except (TypeError, ValueError):
         return True
     return (not math.isfinite(v)) or (v <= 0 if positive else v < 0)
+
+
+def gate1_rule_use(vlog: dict, crr_rep: dict, bs_rep: dict, A: pd.DataFrame) -> list[str]:
+    """R18: B and C applied the row rules the user approved at Gate 1, and every approved row meets them.
+    Moneyness is recomputed here from strike and spot, not read from Agent A's otm column."""
+    rules = (vlog.get("gate1") or {}).get("rules") or {}
+    if "min_days" not in rules:
+        return ["validation_log.json has no gate1.rules record"]
+    want = (float(rules["min_days"]), bool(rules.get("otm_only", True)))
+    bad = []
+    for who, rep in (("B", crr_rep), ("C", bs_rep)):
+        got = rep.get("gate1_rules_applied")
+        if not got:
+            bad.append(f"{who} report has no gate1_rules_applied")
+        elif (float(got.get("min_days", -1)), bool(got.get("otm_only"))) != want:
+            bad.append(f"{who} applied min_days={got.get('min_days')}, otm_only={got.get('otm_only')} "
+                       f"but Gate 1 approved min_days={want[0]:g}, otm_only={want[1]}")
+    days = pd.to_numeric(A["days_to_expiry"], errors="coerce")
+    K, S = (pd.to_numeric(A[c], errors="coerce") for c in ("strike_num", "spot_num"))
+    call = A["option_type"].astype(str).str.lower().eq("call")
+    otm = np.where(call, K >= S, K <= S)
+    n_days = int((~(days >= want[0])).sum())
+    if n_days:
+        bad.append(f"{n_days} approved rows under {want[0]:g} days to expiry")
+    if want[1] and int((~otm).sum()):
+        bad.append(f"{int((~otm).sum())} approved rows in the money although Gate 1 approved out-of-the-money only")
+    return bad
 
 
 def required_outputs(E: pd.DataFrame, B: pd.DataFrame, C: pd.DataFrame, D: pd.DataFrame) -> list[str]:
@@ -742,6 +771,13 @@ def review(run: Path, out: Path, per_category: int = 2, seed: int | None = None)
             f"required numerical results present and valid in B, C, D and the decision table: {len(bad16)} problems"
             + (f" (e.g. {'; '.join(bad16[:3])})" if bad16 else ""), 0, len(bad16))
 
+    bad18 = gate1_rule_use(vlog, crr_rep, bs_rep, A)
+    rules18 = (vlog.get("gate1") or {}).get("rules") or {}
+    rec.add("R18", "run", "PASS" if not bad18 else "FAIL",
+            f"B and C applied the Gate-1 rules the user approved (min_days={rules18.get('min_days')}, "
+            f"otm_only={rules18.get('otm_only')}) and every approved row meets them: {len(bad18)} problems"
+            + (f" ({'; '.join(bad18[:3])})" if bad18 else ""), 0, len(bad18))
+
     # ---------------------------------------------------------------- sample
     seed = seed if seed is not None else int(hashlib.sha256(run.name.encode()).hexdigest()[:8], 16)
     rng = np.random.default_rng(seed)
@@ -979,6 +1015,19 @@ def selftest() -> int:
     def r15(A_, B_, C_, D_, E_):
         return table_vs_upstream(E_, {"A": A_.set_index("contractSymbol"), "B": B_.set_index("id"),
                                       "C": C_.set_index("contractSymbol"), "D": D_.set_index("contractSymbol")})
+    # R18 (v1.2): both pricers must apply the Gate-1 rules the user approved
+    vl_ = {"gate1": {"rules": {"min_days": 1.0, "otm_only": True}}}
+    ok_ = {"gate1_rules_applied": {"min_days": 1.0, "otm_only": True}}
+    A18 = pd.DataFrame({"days_to_expiry": [1.7, 5.0], "strike_num": [101.0, 99.0], "spot_num": [100.0, 100.0],
+                        "option_type": ["call", "put"]})
+    t("R18 both pricers on approved rules: no problems", not gate1_rule_use(vl_, ok_, ok_, A18))
+    old_ = {"gate1_rules_applied": {"min_days": 2.0, "otm_only": True}}
+    t("R18 pricer on the old 2-day rule: FAIL", any("B applied" in x for x in gate1_rule_use(vl_, old_, ok_, A18)))
+    t("R18 pricer without a rules record: FAIL", any("C report" in x for x in gate1_rule_use(vl_, ok_, {}, A18)))
+    t("R18 approved row under min days: FAIL",
+      any("under 1 days" in x for x in gate1_rule_use(vl_, ok_, ok_, A18.assign(days_to_expiry=[0.5, 5.0]))))
+    t("R18 ITM row under OTM-only rule: FAIL",
+      any("in the money" in x for x in gate1_rule_use(vl_, ok_, ok_, A18.assign(strike_num=[99.0, 99.0]))))
     A_, B_, C_, D_, E_ = mini()
     t("R15/R16 clean mini run: no problems", not r15(A_, B_, C_, D_, E_) and not required_outputs(E_, B_, C_, D_))
     A_, B_, C_, D_, E_ = mini(); E_["crr_model_price"] = -E_["crr_model_price"]; E_["bs_model_price"] *= -1

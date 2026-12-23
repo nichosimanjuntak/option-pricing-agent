@@ -27,6 +27,7 @@ The script imports nothing from the other scripts. It has its own Black-Scholes 
 | R15 | every value copied into the decision table (prices, IVs, errors, statuses, D verdicts, quotes) equals the upstream file, for all priced rows |
 | R16 | required numerical results exist and are valid: finite, non-negative prices and positive IVs wherever a row's status says they were computed |
 | R17 | bid-ask feasible spot range per chain re-derived with the Reviewer's own code vs D's (decides INPUT_FORWARD_MISMATCH) |
+| R18 | B and C applied the row rules the user approved at Gate 1 (minimum days to expiry, out-of-the-money only), and every approved row meets them (moneyness recomputed by the Reviewer) |
 | R12 | spot age per ticker (INFO; WARN above 5 minutes) |
 | R13 | spot read before and after each chain: midpoint rule holds; size of the move (WARN above 0.05%) |
 | R14 | Gate 1 binding: the `approved_rows.csv` sha256 recorded in `gate1_decision.md` equals the file B, C and D priced (FAIL if not; WARN if no fingerprint was recorded) |
@@ -59,5 +60,5 @@ the spot age per ticker. Put this before the Gate 2 questions.
   category rule, hold reasons).
 
 ## Limitations to state
-Recalculation uses a sample of rows, though R1-R17 cover every row. Same raw snapshot as the pipeline, so a wrong Yahoo quote cannot
+Recalculation uses a sample of rows, though R1-R18 cover every row. Same raw snapshot as the pipeline, so a wrong Yahoo quote cannot
 be detected, only a wrong calculation or a broken handoff. S6/S7 use raw neighbours without outlier isolation.

@@ -3,8 +3,9 @@
 HKUST IEDA4000H (Finance with AI Agents), final project by Nicholas Bungaran Martua.
 
 **Versions:**
-- `v0.2`: revised after prelim review. Parity is now judged by bid–ask feasibility, and the Reviewer is stricter; see the change log below. The scripts have not changed since.
+- `v0.2`: revised after prelim review. Parity is now judged by bid–ask feasibility, and the Reviewer is stricter; see the change log below.
 - `v0.3`, `v0.4`: the example runs were replaced with two full v0.2 WorkSwarm runs (14 Dec market hours, 15 Dec off-hours), and the lock file now matches WorkSwarm's environment.
+- `v0.5`: B and C both use the Gate 1 row rules the user approved last, a Gate 1 with no qualifying contract is explained filter by filter, and the Reviewer checks the rules each pricer used (R18). See "Changes in v0.5" below.
 - `v0.1-prelim`: the version submitted for prelim review, commit `9fa16e8`.
 
 `option_pricing` is a WorkSwarm (JiuwenSwarm) **Team Skill**. A Leader and six teammates do the following:
@@ -61,6 +62,8 @@ The team fetches the data and stops at **Gate 1** to show you the inputs and the
 
 For realistic results, run during US market hours (09:30–16:00 New York time). Outside those hours the spot price is the previous close.
 
+To try it first without WorkSwarm, internet or market hours, use the [offline replay](#test-without-network-or-market-hours-cached-example) below. It also shows [a Gate 1 rule change and a Gate 1 where no contract qualifies](#try-a-gate-1-rule-change-offline).
+
 ## Test without network or market hours (cached example)
 
 `evidence/run_examples/SPY_SPX_20261215T041608Z/` is a complete WorkSwarm run fetched on 15 Dec 2026 at 04:16 UTC (23:16 New York, after the close), made with the v0.2 scripts. You can rerun every step after the fetch on its cached raw data, using only the scripts: no WorkSwarm, no internet, no market hours. Run these commands from the repository root:
@@ -73,7 +76,7 @@ python pricing_1.py --selftest         # SELFTEST PASSED
 python pricing_2.py --selftest         # SELFTEST PASSED
 python checks.py --self-test           # 22/22 tests passed
 python reconcile.py --selftest         # SELFTEST OK (21 cases)
-python review.py --selftest            # 43/43 tests passed
+python review.py --selftest            # 48/48 tests passed
 cd ../..
 
 # 2. rerun the pipeline on the cached raw data
@@ -90,7 +93,7 @@ python option_pricing/scripts/reconcile.py --run $RUN
 python option_pricing/scripts/review.py    --run $RUN
 ```
 
-### Expected output (current scripts, v0.2)
+### Expected output (current scripts)
 
 - **Gate 1 proposal:** 4,513 rows to price and 8,026 held back. The SHA-256 of `approved_rows.csv` is
   `4a9bb994b1a6e10ad6b3ded6df36132669e54420ff6082879955848343099fe1`. If your fingerprint differs, check your pandas version against `requirements-lock.txt`.
@@ -107,10 +110,40 @@ python option_pricing/scripts/review.py    --run $RUN
 | HELD_BACK (not priced at Gate 1) | 2,504 | 5,522 | 8,026 |
 | **Total** | 3,425 | 9,114 | 12,539 |
 
-- **Reviewer verdict:** `PASS with warnings`, with 181 PASS, 2 WARN, 0 FAIL and 6 INFO. Both WARNs say the spot is about 7 hours older than the chains.
+- **Reviewer verdict:** `PASS with warnings`, with 182 PASS, 2 WARN, 0 FAIL and 6 INFO. Both WARNs say the spot is about 7 hours older than the chains. (The WorkSwarm run in `output/` was made with v0.2 scripts and shows 181 PASS; the extra PASS is check R18, added in v0.5.)
 - **Gate 2:** QUOTE_ARBITRAGE rows excluded; all other categories accepted, the spot-mismatch rows with "IV/Greeks biased" as a stated limitation.
 
 Both spots are the 14 Dec close. The SPY quotes still match that spot, so most SPY rows are CONSISTENT. Every ^SPX chain implies a spot about 0.7% above it, with almost the same gap at every expiry, so the ^SPX quotes and the spot describe different moments. The reconciler therefore marks the ^SPX rows as a spot mismatch, an input-timing diagnostic, not a quote failure. The 4 QUOTE_ARBITRAGE rows hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
+
+### Try a Gate 1 rule change offline
+
+The same cached data can show what happens when the user changes a Gate 1 row rule. Run from the repository root, after the commands above (they set `EX`).
+
+**Lower the minimum days to expiry from 2 to 1.** This brings in SPY options expiring on 16 December.
+
+```bash
+RUN1=/tmp/repro/min_days_1
+mkdir -p $RUN1 && cp -r $EX/raw $EX/run_request.json $RUN1/
+python option_pricing/scripts/validate_inputs.py --run $RUN1 --min-days 1
+python option_pricing/scripts/pricing_1.py --run $RUN1 --gate1-approved
+python option_pricing/scripts/pricing_2.py --run $RUN1 --gate1-approved
+python option_pricing/scripts/checks.py    --run $RUN1
+python option_pricing/scripts/reconcile.py --run $RUN1
+python option_pricing/scripts/review.py    --run $RUN1
+```
+
+Expected: the Gate 1 proposal has 4,676 rows. Both pricers return an implied volatility for all 54 SPY contracts expiring on 16 December, because both read the rules from `validation_log.json` (`gate1.rules`). The Reviewer gives `PASS with warnings` (184 PASS, 3 WARN, 0 FAIL, 6 INFO), and R18 confirms that B and C used `min_days=1`. One of the WARNs is R14: this replay has no recorded human approval (`gate1_decision.md`) for the new proposal.
+
+**A filter that leaves nothing to price.**
+
+```bash
+RUN0=/tmp/repro/no_rows
+mkdir -p $RUN0 && cp -r $EX/raw $EX/run_request.json $RUN0/
+python option_pricing/scripts/validate_inputs.py --run $RUN0 --min-days 40
+python option_pricing/scripts/pricing_1.py --run $RUN0 --gate1-approved   # stops: NO ROWS TO PRICE
+```
+
+Expected: `NO CONTRACT QUALIFIES`. `validation_report.md` gets a "No contract qualifies" section. Per ticker, it says which filter removed the usable contracts and how many rows each change would bring back (for SPY: 1 day gives 975 rows, 2 days gives 921 rows, 30 days gives 102 rows), and its Gate 1 question asks which filter to change. B, C and D price nothing and say why. In WorkSwarm, the Leader shows this section and asks the user before anything is priced.
 
 ### Second example: during US market hours
 
@@ -130,8 +163,15 @@ Both spots are the 14 Dec close. The SPY quotes still match that spot, so most S
 
 The 67 QUOTE_ARBITRAGE rows are 55 convexity violations, 10 parity box-spread violations and 2 rows with both. As in the first example, they hold at the quoted bid and ask in one snapshot and are not proof of a tradable arbitrage.
 
-- **Reviewer verdict:** `PASS with warnings`, with 185 PASS, 3 WARN, 0 FAIL and 22 INFO.
+- **Reviewer verdict:** `PASS with warnings`, with 185 PASS, 3 WARN, 0 FAIL and 22 INFO in the WorkSwarm run (v0.2 scripts); a replay with the current scripts gives 186 PASS, the extra one being R18.
 - **Gate 2:** QUOTE_ARBITRAGE rows excluded; all other categories accepted.
+
+## Changes in v0.5 (after the openJiuwen review)
+
+1. **Both pricers use the rules the user approved last** (`pricing_1.py`, `pricing_2.py`). B used to read the minimum days to expiry from the default config (2 days), not from the rule approved at Gate 1, and it rejected in-the-money rows even when the user had included them. Both pricers now read `gate1.rules` from `validation_log.json`, record what they applied (`gate1_rules_applied`), and price nothing if `approved_rows.csv` does not match those rules.
+2. **When no contract qualifies** (`validate_inputs.py`), the report explains each filter on its own and what each change would bring back, and the Gate 1 question asks which filter to change. B, C and D stop with `NO ROWS TO PRICE` instead of crashing or writing empty files.
+3. **Reviewer R18** (`review.py`) checks that B and C applied the approved rules and that every approved row meets them, with moneyness recomputed by the Reviewer.
+4. New regression tests cover a 1-day rule, in-the-money rows, a file that does not match the rules, and an empty proposal. Both example runs replay with the same fingerprints and category counts as before.
 
 ## Changes in v0.2 (after prelim review)
 
@@ -152,7 +192,10 @@ The 67 QUOTE_ARBITRAGE rows are 55 convexity violations, 10 parity box-spread vi
 | Check | Result |
 |---|---|
 | WorkSwarm validator (`validate_swarmskill.py`) | PASS, 0 errors, 0 warnings (v0.2) |
-| Script self-tests (6 scripts) | all pass, as listed above |
+| Script self-tests (6 scripts) | all pass, as listed above (v0.5) |
+| Gate 1 rule change offline (`--min-days 1`, off-hours example) | B and C both price the 54 SPY 16-Dec contracts; Reviewer PASS with warnings, R18 PASS (v0.5) |
+| No contract qualifies offline (`--min-days 40`) | "No contract qualifies" section; B, C and D stop with a clear message (v0.5) |
+| Both example runs replayed with v0.5 scripts | same Gate 1 fingerprints and category counts; R18 PASS |
 | Offline rerun of the off-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict identical to the WorkSwarm run |
 | Offline rerun of the market-hours example with v0.2, 15 Dec 2026 | same Gate 1 fingerprint; counts and Reviewer verdict identical to the WorkSwarm run |
 | Tampering tests on the off-hours rerun (negative prices in the decision table; CRR prices removed from B and the table; BS prices removed from the table) | Reviewer **FAIL** in all three cases (R15/R16) |

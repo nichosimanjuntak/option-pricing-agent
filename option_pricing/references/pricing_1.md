@@ -27,7 +27,7 @@ Per row the script computes:
 5. Per expiry: the put-versus-call IV gap nearest spot. A gap above 2 vol points suggests spot, rate or
    dividend do not match the quotes.
 
-`b_status`: PRICED, IV_ONLY (no neighbour on one side), IV_NOT_FOUND, INPUT_INVALID, MODEL_INVALID.
+`b_status`: PRICED, IV_ONLY (no neighbour on one side), IV_NOT_FOUND, INPUT_INVALID (missing or invalid inputs), MODEL_INVALID.
 `b_notes`: TREE_NOT_CONVERGED, EARLY_EXERCISE_MATERIAL, IV_BAND_PARTIAL, OUTSIDE_SPREAD, PUT_CALL_IV_GAP, NEIGHBOUR_GAP_WIDE.
 
 ## OUTPUT (`output/2_pricing/`)
@@ -42,11 +42,12 @@ steps, so they are quote noise, not tree error. `within_spread` is a strict test
 
 ## BOUNDARIES
 - Never change spot, r, q or quotes. The put/call gap is a diagnostic only.
-- The script re-checks Gate 1 rules and marks violations `INPUT_INVALID`; it never silently drops a row.
+- The Gate 1 row rules come from `validation_log.json` (`gate1.rules`: minimum days to expiry, out-of-the-money only), i.e. the rules the user approved last. If an approved row breaks them, `approved_rows.csv` is out of date: the script prices nothing and exits 1. It never silently drops a row.
 - Agreement with Agent C does not prove the inputs are right: B and C share the same inputs.
 
 ## CHECKS
-- Exit code 0. Exit 1 means a structural failure or Gate 1 not passed.
+- Exit code 0. Exit 1 means a structural failure, Gate 1 not passed, approved rows that do not match the approved rules, or no approved rows (`NO ROWS TO PRICE`: tell the Leader; nothing to price).
+- `CRR_report.json` records `gate1_rules_applied`; the Reviewer (R18) checks it against Gate 1.
 - Rows in `CRR_prices.csv` equal rows in `approved_rows.csv`.
 - `CRR_summary.md` status counts match `CRR_report.json`.
 - `python scripts/pricing_1.py --selftest` passes (it reproduces the Lecture 15 values: call 10.45, put 5.57).

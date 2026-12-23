@@ -44,7 +44,8 @@ count, the largest misses, and the limitations.
   the quote fits its neighbours, not that it is a fair or tradable price.
 
 ## CHECKS
-- Exit code 0. Exit 1 is a structural failure; exit 2 means Gate 1 was not approved.
+- Exit code 0. Exit 1 is a structural failure (including approved rows that do not match the Gate 1 rules in `validation_log.json`, or no approved rows: `NO ROWS TO PRICE`); exit 2 means Gate 1 was not approved.
+- `BS_report.json` records `gate1_rules_applied` (the same rules Agent B uses); the Reviewer (R18) checks it.
 - Rows in `BS_prices.csv` equal rows in `approved_rows.csv`.
 - `BS_summary.md` counts match `BS_report.json`.
 - `python scripts/pricing_2.py --selftest` passes (Lecture 15 benchmark: call 10.45, put 5.57).

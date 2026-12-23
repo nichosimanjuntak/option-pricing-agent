@@ -21,6 +21,10 @@ trailing dividend yield (an index uses its ETF's yield). Retrieval times are rec
 unreachable, nothing is invented.
 
 **How to start: exact command or skill invocation:**
+Try it offline first, without WorkSwarm, internet or market hours: the
+[offline replay](https://github.com/nichosimanjuntak/option-pricing-agent#test-without-network-or-market-hours-cached-example)
+reruns a cached SPY/^SPX snapshot. It also shows
+[a Gate 1 rule change and a Gate 1 where no contract qualifies](https://github.com/nichosimanjuntak/option-pricing-agent#try-a-gate-1-rule-change-offline).
 Install this folder as a team skill in WorkSwarm (Skills > import the folder; then `/teamskills validate <absolute path> --type teamskills`).
 In a new task in Cluster mode: "Use the option_pricing team skill. Tickers: QQQ, ^NDX. Expiry window: 2026-12-14 to 2027-01-15."
 Command line, for reproducing without agents (from this folder, after `pip install -r requirements.txt`):
@@ -48,6 +52,8 @@ Seven CSV files: `approved_rows.csv` (the Gate 1 handoff; its sha256 is recorded
 `BS_prices.csv`, `checks_D.csv`, `decision_table.csv` (the final table: every contract with category, finding,
 action, evidence, limitation; held-back rows stay) and `review_checks.csv`. Gate records: `gate1_decision.md`, `gate2_decision.md`.
 
+Gate 1 rules: the user approves the row rules (minimum days to expiry, out-of-the-money only) at Gate 1. Agent A writes them to `validation_log.json` (`gate1.rules`); B and C both read them from there, and the Reviewer checks this (R18). If no contract passes the rules, the report explains each filter and asks which one to change; nothing is priced until then.
+
 **How to verify/reproduce the important result:**
 The arbitrage-checker never reads the pricing outputs, so it is an independent method. The reconciler reports an
 integrity status (all steps read the same approved file). The Reviewer (`review.py`) rechecks the run from the raw
@@ -67,6 +73,7 @@ Built with WorkSwarm and Claude assistance. Methods follow HKUST IEDA4000H Lectu
 
 **openJiuwen GitHub link; public project version:**
 https://github.com/openJiuwen-ai/jiuwenswarm
+Project repository (with the offline replay and two cached example runs): https://github.com/nichosimanjuntak/option-pricing-agent (v0.5)
 
 ## Files
 - `SKILL.md`: team entry (roles, scope, team table, gates, rules).

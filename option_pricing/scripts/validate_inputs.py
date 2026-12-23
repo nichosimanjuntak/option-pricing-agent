@@ -555,6 +555,61 @@ def gate1_selection(res, min_days, include_itm):
     return d
 
 
+def no_rows_diagnosis(d, min_days, include_itm):
+    """When no contract passes Gate 1: per ticker, which filter removed the usable rows and how many rows
+    each possible change would bring back. Each filter is counted on its own, not as a waterfall."""
+    out = []
+    for t, g in d.groupby("ticker"):
+        u = g[g["usable"] & ~g["rule_missing"]]
+        days = pd.to_numeric(u["days_to_expiry"], errors="coerce")
+        rec = dict(ticker=t, total_rows=len(g), usable_rows=int(len(u)),
+                   blocked_by_min_days=int(u["rule_near_expiry"].sum()),
+                   blocked_by_in_the_money=int(u["rule_itm"].sum()),
+                   if_min_days_lowered=int((~u["rule_itm"]).sum()),
+                   if_itm_included=int((~u["rule_near_expiry"]).sum()),
+                   if_both_changed=int(len(u)),
+                   rows_at_min_days={f"{x:g}": int(((days >= x) & ~u["rule_itm"]).sum())
+                                     for x in (0, 1, 2, 5, 10, 30) if x < min_days},
+                   usable_days_min=(round(float(days.min()), 2) if len(u) else None),
+                   usable_days_max=(round(float(days.max()), 2) if len(u) else None))
+        if not len(u):
+            rec["status_counts"] = g["status"].value_counts().to_dict()
+        out.append(rec)
+    return out
+
+
+def no_rows_lines(diag, min_days, include_itm):
+    L = ["", "## No contract qualifies",
+         f"No contract passes the Gate 1 filters (at least {min_days:g} days to expiry; "
+         + ("in-the-money included" if include_itm else "out-of-the-money or at-the-money only")
+         + "). Each filter is counted on its own below, so you can see which one removed the rows and what a "
+           "change would bring back. Nothing will be priced until a filter is changed and Gate 1 is approved again.",
+         ""]
+    for r in diag:
+        if not r["usable_rows"]:
+            sc = ", ".join(f"{k} {v}" for k, v in r["status_counts"].items())
+            L.append(f"- **{r['ticker']}**: none of {r['total_rows']} contracts has a usable two-sided quote "
+                     f"({sc}); the row filters are not the cause. Try another expiry window, or fetch again "
+                     "during US market hours when more contracts have a bid.")
+            continue
+        L.append(f"- **{r['ticker']}**: {r['usable_rows']} contracts have a usable quote "
+                 f"(days to expiry {r['usable_days_min']:g} to {r['usable_days_max']:g}). "
+                 f"The minimum-days filter removes {r['blocked_by_min_days']}"
+                 + ("" if include_itm else f"; the out-of-the-money filter removes {r['blocked_by_in_the_money']}")
+                 + ".")
+        opts = []
+        if r["blocked_by_min_days"] and r["rows_at_min_days"]:
+            opts.append("a lower minimum days to expiry (--min-days): "
+                        + ", ".join(f"{k} day{'' if k == '1' else 's'} gives {v} rows" for k, v in r["rows_at_min_days"].items()))
+        if not include_itm and r["blocked_by_in_the_money"]:
+            opts.append(f"include in-the-money contracts (--include-itm): {r['if_itm_included']} rows")
+        if r["blocked_by_min_days"] and not include_itm and r["blocked_by_in_the_money"]:
+            opts.append(f"both changes: {r['if_both_changed']} rows")
+        if opts:
+            L.append("  Possible changes: " + "; ".join(opts) + ".")
+    return L
+
+
 def gate1_waterfall(d):
     rows = []
     for t, g in d.groupby("ticker"):
@@ -671,6 +726,8 @@ def validate(raw: Path, out: Path = None, overrides_path=None, cfg=CONFIG, min_d
     g1.drop(columns=["rule_missing", "rule_near_expiry", "rule_itm"]).to_csv(out / "validated_inputs.csv", index=False)
     approved_sha = sha256(out / "approved_rows.csv")     # fingerprint the human's Gate 1 approval is bound to
     wf = gate1_waterfall(g1)
+    diag = no_rows_diagnosis(g1, min_days, include_itm) if len(approved) == 0 else None
+    report["config"] = {**report["config"], "gate1_min_days": min_days, "gate1_include_itm": bool(include_itm)}
     by_type = approved.groupby(["ticker", "option_type"]).size().rename("approved").reset_index()
     # Each held-back row is counted ONCE, under its first (primary) reason, so the counts add up to the
     # held-back total and match reconcile.py section 6. Rows with a second reason are reported separately.
@@ -746,6 +803,7 @@ def validate(raw: Path, out: Path = None, overrides_path=None, cfg=CONFIG, min_d
           "American-style puts (listed equity/ETF options), so the American-vs-European gap will be small "
           "(--include-itm keeps them); "
           "rows are selected by simple rules, not by a liquidity ranking.",
+          ] + (no_rows_lines(diag, min_days, include_itm) if diag else []) + [
           "", "## Questions for the human (Gate 1)",
           "Agent A asks, and re-runs this script with new --min-days / --include-itm if the answer to Q2 is a change:", ""]
     for t, P in params.items():
@@ -755,8 +813,12 @@ def validate(raw: Path, out: Path = None, overrides_path=None, cfg=CONFIG, min_d
                  f"exercise style {P['style']}, multiplier {int(P['multiplier']) if np.isfinite(P['multiplier']) else 'unknown'}")
     L += ["", "1. **Inputs.** Do you approve the fetched inputs listed above (they are assumptions, with sources "
               "in the section at the top)?",
-          f"2. **Rows.** Do you approve pricing these {len(approved)} of {len(res)} rows? Reply 'approve', or say "
-          "what to change (for example a different minimum days to expiry, or include in-the-money contracts).",
+          (f"2. **Rows.** Do you approve pricing these {len(approved)} of {len(res)} rows? Reply 'approve', or say "
+           "what to change (for example a different minimum days to expiry, or include in-the-money contracts)."
+           if len(approved) else
+           "2. **Rows.** No contract qualifies, so nothing can be priced yet. Which filter do you want to change "
+           "(see 'No contract qualifies' above: minimum days to expiry, in-the-money contracts, or a different "
+           "expiry window)? Agent A re-runs with the new rules and asks again."),
           f"3. **Unresolved.** {len(held)} rows are held back and will not be priced; they stay in the final "
           "decision table with their reason. Is that acceptable?",
           "4. **Volatility (optional).** Do you want to approve a fixed volatility per ticker? Default: no, "
@@ -770,6 +832,7 @@ def validate(raw: Path, out: Path = None, overrides_path=None, cfg=CONFIG, min_d
     report["gate1"] = {"rules": {"min_days": min_days, "otm_only": not include_itm,
                                   "otm_definition": "call: strike >= spot; put: strike <= spot"},
                        "rows_proposed": int(len(approved)), "rows_held_back": int(len(held)),
+                       "no_rows_diagnosis": diag,
                        "approved_rows_sha256": approved_sha,
                        "waterfall": wf.to_dict("records"), "human_confirmation": "pending"}
     report["n_rows"] = int(len(res))
@@ -781,6 +844,9 @@ def validate(raw: Path, out: Path = None, overrides_path=None, cfg=CONFIG, min_d
     print(f"Validated {len(res)} rows from {res['source_folder'].nunique()} folders of {run_label} -> {out}")
     print(res.groupby(["ticker", "status"]).size().unstack(fill_value=0).to_string())
     print(f"Gate 1 proposal: {len(approved)} rows to price, {len(held)} held back (see validation_report.md)")
+    if not len(approved):
+        print("NO CONTRACT QUALIFIES: do not dispatch B, C or D. Show the 'No contract qualifies' section of "
+              "validation_report.md and ask the human which filter to change.")
     return 0
 
 
@@ -913,6 +979,18 @@ def selftest():
     all8 = pd.read_csv(tmp / "o8" / "validated_inputs.csv")
     hb8 = all8[~all8["approved"].astype(bool)].set_index("contractSymbol")
     assert not (ap8["ticker"] == "SPY").any() and "RULE_NEAR_EXPIRY" in hb8.loc["SPY270115P00560000", "hold_reason"]
+    rep8 = (tmp / "o8" / "validation_report.md").read_text()
+    log8 = json.loads((tmp / "o8" / "validation_log.json").read_text())
+    assert log8["gate1"]["rules"]["min_days"] == 100 and log8["config"]["gate1_min_days"] == 100
+    if len(ap8) == 0:                                    # v1.2: nothing qualifies -> explain each filter
+        assert "## No contract qualifies" in rep8 and "Which filter do you want to change" in rep8
+        assert log8["gate1"]["no_rows_diagnosis"]
+    o10 = validate(run, tmp / "o10", min_days=10_000)
+    rep10 = (tmp / "o10" / "validation_report.md").read_text()
+    assert o10 == 0 and len(pd.read_csv(tmp / "o10" / "approved_rows.csv")) == 0
+    assert "## No contract qualifies" in rep10 and "minimum-days filter removes" in rep10
+    d10 = json.loads((tmp / "o10" / "validation_log.json").read_text())["gate1"]["no_rows_diagnosis"]
+    assert all(r["blocked_by_min_days"] == r["usable_rows"] for r in d10 if r["usable_rows"])
     assert validate(run, tmp / "o9", include_itm=True) == 0
     assert len(pd.read_csv(tmp / "o9" / "approved_rows.csv")) > len(ap1)
     assert "Inputs fetched automatically" in (tmp / "o1" / "validation_report.md").read_text()

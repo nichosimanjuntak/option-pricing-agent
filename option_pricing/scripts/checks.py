@@ -89,7 +89,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-SCRIPT_VERSION = "1.1.0"
+SCRIPT_VERSION = "1.2.0"
 
 REQUIRED_COLS = [
     "contractSymbol", "ticker", "expiry", "option_type", "series",
@@ -917,6 +917,11 @@ def main(argv=None):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     approved, clean, ref_file = load_inputs(run_dir)
+    if len(approved) == 0:
+        print("NO ROWS TO CHECK: approved_rows.csv is empty - no contract passed the Gate-1 filters. "
+              "The Leader shows the 'No contract qualifies' section of validation_report.md and asks which "
+              "filter to change.")
+        sys.exit(1)
     problems = validate_frame(approved, "approved_rows") + \
         validate_frame(clean, "usable reference rows")
     if problems:

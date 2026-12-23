@@ -1,6 +1,6 @@
 ---
 name: option_pricing
-version: 1.1.0
+version: 1.2.0
 author: Nicholas Bungaran Martua
 description: |
   6-role pipeline that validates public option chains, prices them with CRR and Black-Scholes, checks no-arbitrage independently, reconciles and reviews, with two human gates.
@@ -141,7 +141,8 @@ Wait for the answer.
 | User answer | Leader does |
 |---|---|
 | Approves | Write `output/1_intake/gate1_decision.md`: time, what was approved, the user's words, and `- approved_rows.csv sha256: <value>` copied from the report's "Fingerprint of this proposal" line. Then dispatch 2a, 2b, 2c. |
-| Changes a row rule | Dispatch intake-validator again with `--min-days N` / `--include-itm`; show the new proposal (both parts again); ask again. |
+| Changes a row rule | Dispatch intake-validator again with `--min-days N` / `--include-itm`; show the new proposal (both parts again); ask again. B and C read the rules from `validation_log.json` (`gate1.rules`), so they always use the rules the user approved last. |
+| Proposal has 0 rows (report has a "No contract qualifies" section) | Do not dispatch B, C or D. In plain words, say which filter removed the rows and what each change would bring back (from that section); ask which filter to change, or whether to try another expiry window. Re-run intake with the answer and ask again. |
 | Gives a fixed volatility | Only with value, source and date: save `{"approved_volatility": {...}}` and re-run intake with `--overrides`. |
 | Rejects rate, dividend or spot | No override exists; never edit `pricing_params.json`. Ask: stop, or re-fetch into a new run folder. |
 
