@@ -1,6 +1,6 @@
 ---
 name: option-pricing
-version: 1.0.0
+version: 1.0.1
 author: Nicholas Bungaran Martua
 description: |
   6-role pipeline that validates public option chains, prices them with CRR and Black-Scholes, checks no-arbitrage independently, reconciles and reviews, with two human gates.
